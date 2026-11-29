@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_01_31_000000) do
+ActiveRecord::Schema[7.1].define(version: 2026_01_33_000000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -279,6 +279,26 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_31_000000) do
     t.datetime "updated_at", null: false
     t.index ["catalog_item_id"], name: "index_package_items_on_catalog_item_id"
     t.index ["solar_package_id"], name: "index_package_items_on_solar_package_id"
+  end
+
+  create_table "payment_returns", force: :cascade do |t|
+    t.integer "payment_id", null: false
+    t.decimal "amount", precision: 12, scale: 2, null: false
+    t.string "reason", null: false
+    t.string "mode", default: "bank_transfer", null: false
+    t.string "status", default: "requested", null: false
+    t.string "requester_name"
+    t.string "requester_kind"
+    t.bigint "requester_id"
+    t.string "decided_by"
+    t.datetime "decided_at"
+    t.string "decision_note"
+    t.date "returned_on"
+    t.string "reference"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["payment_id"], name: "index_payment_returns_on_payment_id"
+    t.index ["status"], name: "index_payment_returns_on_status"
   end
 
   create_table "payment_settings", force: :cascade do |t|
@@ -642,6 +662,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_31_000000) do
   add_foreign_key "module_seens", "admin_users", on_delete: :cascade
   add_foreign_key "package_items", "catalog_items"
   add_foreign_key "package_items", "solar_packages"
+  add_foreign_key "payment_returns", "payments"
   add_foreign_key "payments", "service_requests"
   add_foreign_key "payments", "team_members"
   add_foreign_key "quote_items", "catalog_items"

@@ -1,0 +1,14 @@
+<p><%= link_to "← My tasks", staff_root_path %></p>
+<h1>My payment returns</h1>
+<p><%= link_to "➕ Ask for a payment return", staff_new_request_path(type: "payment_return"), class: "btn go" %></p>
+<div class="table-wrap"><table>
+  <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Status</th></tr>
+  <% @returns.each do |r| %>
+    <tr>
+      <td><%= l r.created_at, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td>
+      <td class="right"><%= inr(r.amount) %></td><td><%= r.reason %></td>
+      <td><%= r.status_label %><%= " – #{r.decision_note}" if r.decision_note.present? %></td>
+    </tr>
+  <% end %>
+  <% if @returns.empty? %><tr><td colspan="5" class="muted">You have not asked for a payment return.</td></tr><% end %>
+</table></div>

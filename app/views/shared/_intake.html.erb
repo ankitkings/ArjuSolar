@@ -1,0 +1,110 @@
+<%# locals: post_url, back_url, actor ("admin" or "staff") %>
+<style>
+  .ik-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:12px 0}
+  .ik-card{display:flex;flex-direction:column;gap:6px;padding:18px;border-radius:16px;background:#fff;border:2px solid #e2e8f0;text-decoration:none;color:#0f172a;transition:transform .15s,border-color .15s,box-shadow .15s}
+  .ik-card:hover{transform:translateY(-3px);border-color:#3b82f6;box-shadow:0 14px 30px rgba(15,23,42,.12)}
+  .ik-card .ic{font-size:1.8rem}.ik-card b{font-size:1.1rem}.ik-card span{font-size:.88rem;color:#64748b}
+  .ik-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.ik-grid .full{grid-column:1/-1}
+  @media(max-width:700px){.ik-grid{grid-template-columns:1fr}}
+</style>
+
+<% if @type.nil? %>
+  <h1>New request</h1>
+  <p class="muted">What do you want to create?</p>
+  <div class="ik-types">
+    <% RequestIntake::TYPES.each do |key, label| %>
+      <%= link_to (actor == "admin" ? admin_new_request_path(type: key) : staff_new_request_path(type: key)), class: "ik-card" do %>
+        <span class="ic"><%= RequestIntake::ICONS[key] %></span><b><%= label %></b><span><%= RequestIntake::INFO[key] %></span>
+      <% end %>
+    <% end %>
+  </div>
+<% else %>
+  <p><%= link_to "← Choose another kind", (actor == "admin" ? admin_new_request_path : staff_new_request_path) %></p>
+  <h1><%= RequestIntake::ICONS[@type] %> <%= RequestIntake::TYPES[@type] %> request</h1>
+  <p class="muted"><%= RequestIntake::INFO[@type] %></p>
+  <% if @error %><div class="flash alert"><%= @error %></div><% end %>
+
+  <div class="panel" style="max-width:780px">
+    <%= form_with model: @service_request, url: post_url, method: :post, class: "form" do |f| %>
+      <%= hidden_field_tag :type, @type %>
+
+      <% if %w[installation site_visit].include?(@type) %>
+        <h3>Client</h3>
+        <div class="ik-grid">
+          <div><%= f.label :name, "Name *" %><%= f.text_field :name, required: true, maxlength: 100 %></div>
+          <div><%= f.label :phone, "Mobile number *" %><%= f.telephone_field :phone, required: true %></div>
+          <div class="full"><%= f.label :email, "E-mail (optional)" %><%= f.email_field :email %></div>
+          <div class="full"><%= f.label :address, "Address of the site *" %><%= f.text_area :address, rows: 2, required: true, maxlength: 500 %></div>
+        </div>
+        <h3>Details (optional)</h3>
+        <div class="ik-grid">
+          <div><%= label_tag :property, "Type of place" %><%= select_tag :property, options_for_select(RequestDetails::PROPERTY_TYPES, params[:property]), include_blank: "Select…" %></div>
+          <div><%= label_tag :bill, "Monthly electricity bill" %><%= select_tag :bill, options_for_select(RequestDetails::BILLS, params[:bill]), include_blank: "Select…" %></div>
+          <div><%= label_tag :roof, "Roof type" %><%= select_tag :roof, options_for_select(RequestDetails::ROOFS, params[:roof]), include_blank: "Select…" %></div>
+          <% if @packages.any? %><div><%= label_tag :package_id, "System the client likes" %><%= select_tag :package_id, options_for_select(@packages.map { |p| [p.label, p.id] }, params[:package_id]), include_blank: "Not decided" %></div><% end %>
+          <div class="full"><%= label_tag :notes, "Notes" %><%= text_area_tag :notes, params[:notes], rows: 3, maxlength: 1000 %></div>
+        </div>
+        <% if @type == "site_visit" && actor == "staff" && current_staff.department == "site_visitor" %>
+          <label style="display:block;font-weight:600"><%= check_box_tag :mine, "1", params[:mine].nil? || params[:mine] == "1" %> I do this site visit myself (assign it to me)</label>
+          <p class="muted small">Untick it and the request goes to a site visitor who is present and has the fewest tasks.</p>
+        <% end %>
+        <% if @duplicate %><label style="display:block;font-weight:600"><%= check_box_tag :force, "1", false %> Create it anyway (it is a different request)</label><% end %>
+
+      <% elsif @type == "technical_issue" %>
+        <%= label_tag "filter-installed", "Find the client" %><%= text_field_tag "filter-installed", nil, placeholder: "Type a name, phone number or request number …", autocomplete: "off" %>
+        <%= label_tag :request_id, "Installed system *" %>
+        <%= select_tag :request_id, options_for_select(@installed.map { |r| ["##{r.id} · #{r.name} · #{r.phone} · #{format('%g', r.installation.capacity_kw.to_f)} kW · installed #{r.installation.installed_on.strftime('%d %b %Y')}", r.id] }, params[:request_id]), include_blank: "Choose …", required: true, size: 6, style: "width:100%" %>
+        <%= label_tag :details, "What is the problem, or what should be changed? *" %>
+        <%= text_area_tag :details, params[:details], rows: 4, required: true, minlength: 10, maxlength: 1000, placeholder: "e.g. the inverter shows a red light; the client wants the panels cleaned; move the inverter to another wall …" %>
+        <%= label_tag :preferred_on, "Visit on or after" %><%= date_field_tag :preferred_on, params[:preferred_on] || Date.current + 1, min: Date.current, max: Date.current + 30 %>
+        <% if @duplicate %><label style="display:block;font-weight:600"><%= check_box_tag :force, "1", false %> Plan another visit (it is a different issue)</label><% end %>
+
+      <% elsif @type == "payment_return" %>
+        <%= label_tag "filter-payments", "Find the client" %><%= text_field_tag "filter-payments", nil, placeholder: "Type a name, phone number or request number …", autocomplete: "off" %>
+        <%= label_tag :payment_id, "Payment to return money from *" %>
+        <%= select_tag :payment_id, options_for_select(@payments.map { |p| left = p.amount_paid.to_d - @asked_back[p.id].to_d
+                         ["#{p.service_request.name} · #{p.service_request.phone} · paid #{Rupees.display(p.amount_paid)} · can return #{Rupees.display([left, 0].max)} · request ##{p.service_request_id}", p.id, { "data-left" => [left, 0].max.to_f }] }, params[:payment_id]),
+                         include_blank: "Choose …", required: true, size: 6, style: "width:100%" %>
+        <div class="ik-grid">
+          <div><%= label_tag :amount, "Amount to return (₹) *" %><%= number_field_tag :amount, params[:amount], min: 1, step: 0.01, required: true %></div>
+          <div><%= label_tag :mode, "Money goes back by" %><%= select_tag :mode, options_for_select(PaymentReturn::MODES.map { |k, label| [label, k] }, params[:mode]) %></div>
+        </div>
+        <%= label_tag :reason, "Why is the money returned? *" %><%= text_area_tag :reason, params[:reason], rows: 3, required: true, minlength: 5, maxlength: 300 %>
+        <p class="muted small"><%= actor == "admin" ? "As the admin, this is approved at once. Mark it as returned on the Payment returns page when the money is given back." : "The admin has to approve it before the money is returned." %></p>
+      <% end %>
+
+      <%= f.submit "Create", class: "btn go" %>
+    <% end %>
+  </div>
+
+  <script>
+    (function () {
+      // typing in the "find" box narrows the list
+      function narrow(boxId, selectId) {
+        var box = document.getElementById(boxId), select = document.getElementById(selectId);
+        if (!box || !select) return;
+        var all = Array.prototype.slice.call(select.options).map(function (o) { return { value: o.value, text: o.text, left: o.getAttribute("data-left") }; });
+        box.addEventListener("input", function () {
+          var term = box.value.toLowerCase().trim(), keep = select.value;
+          select.innerHTML = "";
+          all.forEach(function (o) {
+            if (o.value && term && o.text.toLowerCase().indexOf(term) === -1) return;
+            var option = document.createElement("option");
+            option.value = o.value; option.textContent = o.text;
+            if (o.left !== null) option.setAttribute("data-left", o.left);
+            if (o.value === keep) option.selected = true;
+            select.appendChild(option);
+          });
+        });
+      }
+      narrow("filter-installed", "request_id");
+      narrow("filter-payments", "payment_id");
+      // the amount to return starts as everything that can still be returned
+      var payment = document.getElementById("payment_id"), amount = document.getElementById("amount");
+      if (payment && amount) payment.addEventListener("change", function () {
+        var option = payment.options[payment.selectedIndex], left = option && option.getAttribute("data-left");
+        if (left) { amount.max = left; if (!amount.value) amount.value = left; }
+      });
+    })();
+  </script>
+<% end %>

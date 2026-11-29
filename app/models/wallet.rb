@@ -32,6 +32,11 @@ class Wallet < ApplicationRecord
     WalletEntry.record!(kind: "salary_refund", amount: -charged.amount, label: "Salary payment removed: #{payment.member_name}, #{payment.month_label}", source: payment)
   end
 
+  def self.charge_return!(payment_return)
+    return unless on?
+    WalletEntry.record!(kind: "refund", amount: -payment_return.amount, label: "Returned to #{payment_return.service_request.name}", source: payment_return, on: payment_return.returned_on || Date.current)
+  end
+
   def self.credit_receipt!(receipt)
     return unless current&.enabled? && current.add_client_payments?
     WalletEntry.record!(kind: "client_payment", amount: receipt.amount, label: "Receipt #{receipt.number}", source: receipt)

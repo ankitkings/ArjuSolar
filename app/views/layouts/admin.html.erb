@@ -23,10 +23,13 @@
     <h3>Arju Solars</h3>
     <%= link_to admin_root_path do %>Dashboard<% if overdue_count.positive? %><span class="nav-badge"><%= overdue_count %></span><% end %><% end %>
     <%= link_to admin_my_tasks_path do %>My tasks<span class="nav-badge" id="my-tasks-badge" style="<%= 'display:none' unless new_task_count.positive? %>"><%= new_task_count %> new</span><% end %>
+    <%= link_to "➕ New request", admin_new_request_path %>
     <%= link_to admin_service_requests_path do %>Requests<%= module_badge("requests") %><% end %>
     <%= link_to admin_users_path do %>Users<%= module_badge("users") %><% end %>
     <%= link_to admin_visits_path do %>Visitors<%= module_badge("visitors") %><% end %>
     <%= link_to admin_payments_path do %>Payments<%= module_badge("payments") %><% end %>
+    <% waiting_returns = PaymentReturn.waiting.count %>
+    <%= link_to admin_payment_returns_path(status: ("requested" if waiting_returns.positive?)) do %>Payment returns<% if waiting_returns.positive? %><span class="nav-badge"><%= waiting_returns %></span><% end %><% end %>
     <%= link_to "🔒 Payment setup", admin_payment_settings_path %>
     <%= link_to admin_maintenance_visits_path do %>Maintenance<%= module_badge("maintenance") %><% end %>
     <%= link_to admin_solar_packages_path do %>Systems<%= module_badge("systems") %><% end %>

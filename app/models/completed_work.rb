@@ -46,9 +46,12 @@ class CompletedWork
       last[request_id] = status
     end
     mine.filter_map do |update|
+      request = update.service_request
+      if update.note.to_s.start_with?("Installation done")                      # the installer finished the installation
+        next Item.new(at: update.created_at, kind: "step", title: "Installation completed", detail: "#{request&.name} · request ##{update.service_request_id}", record: request)
+      end
       before = previous[update.id]
       next if before.nil? || before == update.status || before == "payment"   # not a step; the cashier's work shows as payments
-      request = update.service_request
       Item.new(at: update.created_at, kind: "step", title: "#{before.humanize} done → #{update.status.humanize}",
                detail: "#{request&.name} · request ##{update.service_request_id}", record: request)
     end

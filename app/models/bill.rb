@@ -17,6 +17,7 @@ class Bill
   def total = payment.amount_due.to_d
   def receipts = @receipts ||= payment.receipts.order(:id).to_a
   def paid = payment.amount_paid.to_d
+  def returned = PaymentReturn.where(payment_id: payment.id, status: "returned").sum(:amount).to_d   # money given back to the client
   def balance = [total - paid, 0].max
   def waiting_cheques = receipts.select(&:waiting_for_bank?)
 
