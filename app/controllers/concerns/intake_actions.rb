@@ -22,6 +22,25 @@ module IntakeActions
     end
   end
 
+  # Is this person already known? Answers the form while the number or e-mail is being typed.
+  def lookup
+    key = Customer.phone_key_for(params[:phone])
+    address = params[:email].to_s.strip.downcase
+    matches = if key.length >= 10 then ServiceRequest.where(phone_key: key)
+              elsif address.present? then ServiceRequest.where("LOWER(email) = ?", address)
+              else ServiceRequest.none
+              end
+    latest = matches.order(created_at: :desc).first
+    open_ones = matches.where.not(status: %w[completed cancelled]).order(created_at: :desc).limit(3)
+    profile = (key.length >= 10 || address.present?) ? Customer.match_for(email: address, phone: params[:phone]) : nil
+    render json: {
+      found: latest.present? || profile.present?,
+      name: profile&.name || latest&.name, email: profile&.email || latest&.email, address: latest&.address,
+      count: matches.count,
+      open: open_ones.map { |r| { id: r.id, status: PortalStatus.title(r.status), name: r.name } }
+    }
+  end
+
   private
 
   # what the page needs, depending on the type
