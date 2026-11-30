@@ -200,3 +200,13 @@ body.admin *::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
   body.admin > aside::-webkit-scrollbar { width: 6px; }
   body.admin > aside::-webkit-scrollbar-thumb { background: rgba(255,255,255,.25); border-radius: 6px; }
 }
+
+/* ---------- paging of long lists ---------- */
+.pg-hidden { display: none !important; }
+.pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 20px; }
+.pager button { border: 1.5px solid #e2e8f0; background: #fff; border-radius: 10px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; color: #334155; }
+.pager button:hover:not(:disabled) { border-color: #3b82f6; }
+.pager button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.pager button:disabled { opacity: .4; cursor: default; }
+.pager .pg-info { margin-right: auto; color: #64748b; font-size: .88rem; }
+@media print { tr.pg-hidden { display: table-row !important; } div.pg-hidden, article.pg-hidden { display: block !important; } .pager { display: none !important; } }

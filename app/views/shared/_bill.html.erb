@@ -92,6 +92,7 @@
     </table>
     <table class="totals" style="width:60%;margin-left:auto">
       <tr><td>Paid so far (counted)</td><td class="r"><%= inr(bill.paid) %></td></tr>
+      <% if bill.returned.positive? %><tr><td>Returned to the client</td><td class="r">− <%= inr(bill.returned) %></td></tr><% end %>
       <tr class="grand"><td><%= bill.final? ? "Balance" : "Balance due" %></td><td class="r"><%= inr(bill.balance) %></td></tr>
     </table>
 

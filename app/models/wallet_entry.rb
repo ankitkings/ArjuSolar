@@ -1,7 +1,7 @@
 # One line of the wallet: money in (+) or out (-)
 class WalletEntry < ApplicationRecord
   KINDS = { "deposit" => "Money added", "withdrawal" => "Money taken out", "order" => "Parts ordered", "order_refund" => "Order cancelled",
-            "salary" => "Salary paid", "salary_refund" => "Salary payment removed", "client_payment" => "Payment from a client" }.freeze
+            "salary" => "Salary paid", "salary_refund" => "Salary payment removed", "client_payment" => "Payment from a client", "refund" => "Money returned to a client" }.freeze
 
   validates :kind, inclusion: { in: KINDS.keys }
   validates :amount, numericality: { other_than: 0 }

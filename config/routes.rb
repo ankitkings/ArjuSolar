@@ -38,7 +38,9 @@ Rails.application.routes.draw do
     get "parts", to: "parts#index"
     get "completed", to: "completed#index"
     get "requests/new", to: "requests#new", as: :new_request
+    get "requests/lookup", to: "requests#lookup", as: :lookup_request
     post "requests", to: "requests#create", as: :requests
+    get "payment_returns", to: "payment_returns#index"
     get "attendance", to: "attendance#show"
     post "attendance/check_in", to: "attendance#check_in", as: :attendance_check_in
     post "attendance/check_out", to: "attendance#check_out", as: :attendance_check_out
@@ -91,6 +93,16 @@ Rails.application.routes.draw do
     resource :website, only: %i[show update], controller: "website"
     resource :subsidy_switch, only: %i[show update], controller: "subsidy_switch"
     resource :system_types, only: %i[show update], controller: "system_types"
+    get "new_request", to: "new_requests#new", as: :new_request
+    get "new_request/lookup", to: "new_requests#lookup", as: :lookup_new_request
+    post "new_request", to: "new_requests#create", as: :create_request
+    resources :payment_returns, only: :index do
+      member do
+        post :approve
+        post :reject
+        post :returned
+      end
+    end
     get "owner/unlock", to: "owner_unlock#new", as: :owner_unlock
     post "owner/unlock", to: "owner_unlock#create"
     delete "owner/lock", to: "owner_unlock#destroy", as: :owner_lock

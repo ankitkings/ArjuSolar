@@ -231,7 +231,7 @@ class ServiceRequest < ApplicationRecord
   def subsidy_hold_reason(step, message)
     return nil unless accepted_quote&.subsidy_applies
     application = subsidy_application
-    return nil if application&.status == "withdrawn"   # the client is not taking the subsidy
+    return nil if %w[withdrawn rejected].include?(application&.status)   # no subsidy (withdrawn or rejected): nothing waits for it
     return nil if application&.reached?(step)
     message
   end

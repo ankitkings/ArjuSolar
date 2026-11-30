@@ -24,11 +24,12 @@ class Earnings
     end
   end
 
+  def refunds = PaymentReturn.where(status: "returned", returned_on: from..to).sum(:amount).to_d
   def salaries = SalaryPayment.where(paid_on: from..to).sum(:net_amount).to_d
   def other_expenses = Expense.where(spent_on: from..to).sum(:amount).to_d
 
   # money view
-  def owner_cash = received - parts_bought - salaries - other_expenses
+  def owner_cash = received - refunds - parts_bought - salaries - other_expenses
 
   def rows
     @rows ||= Installation.where(installed_on: from..to).includes(service_request: %i[payment quotes]).order(:installed_on, :id).map do |installation|

@@ -2,7 +2,7 @@
 # "New" = it arrived after the admin last opened Admin > My tasks.
 class AdminTasks
   Task = Struct.new(:kind, :title, :detail, :since, :record, :fresh, keyword_init: true)
-  KIND_LABELS = { "subsidy" => "PM Surya Ghar", "hold" => "Job on hold", "leave" => "Leave request", "order" => "Parts to order", "salary" => "Salary", "cheque" => "Cheque" }.freeze
+  KIND_LABELS = { "subsidy" => "PM Surya Ghar", "hold" => "Job on hold", "leave" => "Leave request", "order" => "Parts to order", "salary" => "Salary", "cheque" => "Cheque", "return" => "Payment return" }.freeze
 
   def self.for(admin)
     seen = admin.tasks_seen_at
@@ -60,6 +60,13 @@ class AdminTasks
       list << task("salary", "Pay the salaries of #{last_month.strftime('%B %Y')}",
                    "#{unpaid.size} #{'employee'.pluralize(unpaid.size)} not paid yet: #{unpaid.first(3).map(&:name).to_sentence}#{' and more' if unpaid.size > 3}",
                    Date.current.beginning_of_month.beginning_of_day, last_month)
+    end
+
+    # payment returns that wait for the admin's approval
+    returns = PaymentReturn.waiting.includes(payment: :service_request).order(:id).to_a
+    if returns.any?
+      list << task("return", "#{returns.size} payment #{'return'.pluralize(returns.size)} to approve",
+                   "#{Rupees.display(returns.sum(&:amount))} in total, for #{returns.first(3).map { |r| r.service_request.name }.to_sentence}", returns.first.created_at, returns.first)
     end
 
     # cheques taken from clients that the bank has not confirmed yet

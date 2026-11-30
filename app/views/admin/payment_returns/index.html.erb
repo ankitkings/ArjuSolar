@@ -1,0 +1,41 @@
+<h1>Payment returns</h1>
+<p class="muted">Money to be given back to clients. A team member asks for it, you approve it, and you mark it returned when the money has gone back.</p>
+<p class="tabs">
+  <%= link_to "Waiting (#{@counts['requested'].to_i})", admin_payment_returns_path(status: "requested"), class: "tab #{'active' if @status == 'requested'}" %>
+  <%= link_to "To return (#{@counts['approved'].to_i})", admin_payment_returns_path(status: "approved"), class: "tab #{'active' if @status == 'approved'}" %>
+  <%= link_to "Returned (#{@counts['returned'].to_i})", admin_payment_returns_path(status: "returned"), class: "tab #{'active' if @status == 'returned'}" %>
+  <%= link_to "Rejected (#{@counts['rejected'].to_i})", admin_payment_returns_path(status: "rejected"), class: "tab #{'active' if @status == 'rejected'}" %>
+  <%= link_to "All", admin_payment_returns_path, class: "tab #{'active' if @status.nil?}" %>
+  <%= link_to "➕ New", admin_new_request_path(type: "payment_return"), class: "tab" %>
+</p>
+<div class="table-wrap"><table>
+  <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>By</th><th>Reason</th><th>Status</th><th>Decision</th></tr>
+  <% @returns.each do |r| %>
+    <% req = r.service_request %>
+    <tr class="<%= 'new-request' if r.status == 'requested' %>">
+      <td><%= l r.created_at, format: "%d %b %Y" %></td>
+      <td><%= link_to req.name, admin_service_request_path(req) %><br><span class="muted small"><%= req.phone %> · <%= link_to "payment", admin_payment_path(r.payment) %></span></td>
+      <td class="right"><b><%= inr(r.amount) %></b><br><span class="muted small"><%= r.mode_label %></span></td>
+      <td><%= r.requester_name %></td>
+      <td><%= r.reason %></td>
+      <td><span class="badge <%= {'requested'=>'pending','approved'=>'contacted','returned'=>'completed','rejected'=>'cancelled'}[r.status] %>"><%= r.status_label %></span>
+        <% if r.status == "returned" %><br><span class="muted small"><%= l r.returned_on, format: "%d %b %Y" %><%= " · ref #{r.reference}" if r.reference.present? %></span><% end %>
+        <% if r.decision_note.present? %><br><span class="muted small"><%= r.decision_note %></span><% end %></td>
+      <td>
+        <% if r.status == "requested" %>
+          <%= button_to "Approve", approve_admin_payment_return_path(r, back: @status), method: :post, class: "btn go", form: { style: "display:inline" } %>
+          <%= form_with url: reject_admin_payment_return_path(r), method: :post, class: "inline-form" do %>
+            <%= hidden_field_tag :back, @status %><%= text_field_tag :note, nil, placeholder: "Why not? (optional)", style: "width:160px" %>
+            <%= submit_tag "Reject", class: "btn stop", onclick: "return confirm('Reject this payment return?')" %>
+          <% end %>
+        <% elsif r.status == "approved" %>
+          <%= form_with url: returned_admin_payment_return_path(r), method: :post, class: "inline-form" do %>
+            <%= hidden_field_tag :back, @status %><%= text_field_tag :reference, nil, placeholder: "Reference (optional)", style: "width:160px" %>
+            <%= submit_tag "✔ Money returned", class: "btn go", onclick: "return confirm('The money was given back to the client?')" %>
+          <% end %>
+        <% end %>
+      </td>
+    </tr>
+  <% end %>
+  <% if @returns.empty? %><tr><td colspan="7" class="muted">No payment return here.</td></tr><% end %>
+</table></div>

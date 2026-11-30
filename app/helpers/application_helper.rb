@@ -133,6 +133,40 @@ module ApplicationHelper
   def modern_theme_script
     javascript_tag("window.SUBSIDY_OFF = #{SubsidySwitch.off?};\nwindow.PACKAGE_TYPES = #{package_types_json};\nwindow.PORTAL_LABEL = #{(session[:customer_id] ? 'My portal' : 'Client login').to_json};\n" + <<~'JS')
       document.addEventListener("DOMContentLoaded", function () {
+        // shows `per` items at a time, with Previous / Next under the list
+        function paginate(items, per, anchor) {
+          var pages = Math.ceil(items.length / per), page = 1;
+          var pager = document.createElement("div");
+          pager.className = "pager no-print";
+          anchor.insertAdjacentElement("afterend", pager);
+          function show(n) {
+            page = Math.min(Math.max(n, 1), pages);
+            items.forEach(function (item, i) { item.classList.toggle("pg-hidden", i < (page - 1) * per || i >= page * per); });
+            pager.innerHTML = "";
+            var info = document.createElement("span");
+            info.className = "pg-info";
+            info.textContent = "Showing " + ((page - 1) * per + 1) + "–" + Math.min(page * per, items.length) + " of " + items.length;
+            pager.appendChild(info);
+            function button(label, target, current, off) {
+              var b = document.createElement("button");
+              b.type = "button"; b.textContent = label;
+              if (current) b.className = "on";
+              if (off) b.disabled = true;
+              b.addEventListener("click", function () { show(target); });
+              pager.appendChild(b);
+            }
+            button("‹ Previous", page - 1, false, page === 1);
+            for (var i = 1; i <= pages; i++) {
+              if (pages > 7 && i !== 1 && i !== pages && Math.abs(i - page) > 1) {
+                if (i === 2 || i === pages - 1) { var dots = document.createElement("span"); dots.textContent = "…"; pager.appendChild(dots); }
+                continue;
+              }
+              button(String(i), i, i === page, false);
+            }
+            button("Next ›", page + 1, false, page === pages);
+          }
+          show(1);
+        }
         if (!document.body.classList.contains("admin")) {
           var nav = document.querySelector("header.site-header nav");
           if (nav && !nav.querySelector(".portal-link")) {
@@ -140,6 +174,10 @@ module ApplicationHelper
             portal.href = "/portal"; portal.className = "portal-link"; portal.textContent = window.PORTAL_LABEL || "Client login";
             nav.appendChild(portal);
           }
+          document.querySelectorAll("body.site .s-grid").forEach(function (grid) {
+            var cards = Array.prototype.slice.call(grid.children).filter(function (c) { return c.classList.contains("s-proj"); });
+            if (cards.length > 9) paginate(cards, 9, grid);
+          });
           return;
         }
         var path = location.pathname.replace(/\/$/, "") || "/", best = null, bestLength = 0;
@@ -182,6 +220,12 @@ module ApplicationHelper
           packageSelect.addEventListener("change", applyType);
           applyType();
         }
+        // every long table shows 20 rows at a time
+        document.querySelectorAll("body.admin table").forEach(function (table) {
+          if (table.parentElement.closest("table") || table.hasAttribute("data-no-paginate") || table.closest("[data-no-paginate]")) return;
+          var rows = Array.prototype.slice.call(table.rows).filter(function (row) { return !row.querySelector("th"); });
+          if (rows.length > 20) paginate(rows, 20, table.closest(".table-wrap") || table);
+        });
       });
     JS
   end

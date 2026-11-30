@@ -9,7 +9,7 @@ module CreateRequestButton
   private
 
   def add_create_request_button
-    return unless current_staff&.department == "site_visitor"
+    return unless current_staff   # every team member can create requests
     return unless response.successful? && response.media_type == "text/html"
     body = response.body.to_s
     html = view_context.render(partial: "staff/requests/create_button")

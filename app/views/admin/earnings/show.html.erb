@@ -14,6 +14,7 @@
 <h3>Money view</h3>
 <div class="stats">
   <div class="stat"><b><%= inr(e.received) %></b><span>Received from clients</span></div>
+  <div class="stat"><b>− <%= inr(e.refunds) %></b><span>Returned to clients</span></div>
   <div class="stat"><b>− <%= inr(e.parts_bought) %></b><span>Parts bought</span></div>
   <div class="stat"><b>− <%= inr(e.salaries) %></b><span>Salaries paid</span></div>
   <div class="stat"><b>− <%= inr(e.other_expenses) %></b><span>Other expenses</span></div>
