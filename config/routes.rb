@@ -51,6 +51,9 @@ Rails.application.routes.draw do
       member do
         get :poll
         post :send_message
+        patch "messages/:message_id", action: :update_message, as: :edit_message
+        delete "messages/:message_id", action: :delete_message
+        get :message_changes
       end
       collection do
         post :direct
@@ -149,6 +152,9 @@ Rails.application.routes.draw do
       member do
         get :poll
         post :send_message
+        patch "messages/:message_id", action: :update_message, as: :edit_message
+        delete "messages/:message_id", action: :delete_message
+        get :message_changes
       end
       collection do
         post :direct

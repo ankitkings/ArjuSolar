@@ -1,10 +1,22 @@
 <% mine = message.sender_type == me.class.name && message.sender_id == me.id %>
-<div class="msg <%= 'mine' if mine %> <%= 'fresh' if local_assigns[:fresh] %>" data-id="<%= message.id %>">
+<% deleted = message.deleted? %>
+<div class="msg <%= 'mine' if mine %> <%= 'fresh' if local_assigns[:fresh] %>" data-id="<%= message.id %>" data-created="<%= (message.created_at.to_f * 1000).to_i %>" data-mine="<%= mine ? 1 : 0 %>"
+     <%= "data-deleted=1".html_safe if deleted %> <% if mine && !deleted %>data-url="<%= message_path_for(message) %>" data-body="<%= message.body %>"<% end %>>
   <div class="bubble">
     <% unless mine %>
       <div class="who"><%= person_name(message.sender) %> <span class="muted"><%= person_subtitle(message.sender) %></span></div>
     <% end %>
-    <div class="text"><%= simple_format(h(message.body)) %></div>
-    <div class="time"><%= l message.created_at, format: "%d %b, %I:%M %p" %></div>
+    <% if deleted %>
+      <div class="text msg-gone">🚫 This message was deleted</div>
+    <% else %>
+      <div class="text"><%= simple_format(h(message.body)) %></div>
+    <% end %>
+    <div class="time"><%= l message.created_at, format: "%d %b, %I:%M %p" %><%= " · edited" if message.edited? %></div>
+    <% if mine && !deleted %>
+      <div class="msg-actions" hidden>
+        <button type="button" class="msg-edit" title="You can edit for 5 minutes">✏️ Edit</button>
+        <button type="button" class="msg-del" title="You can delete for 24 hours">🗑 Delete</button>
+      </div>
+    <% end %>
   </div>
 </div>

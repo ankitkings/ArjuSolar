@@ -6,6 +6,14 @@
   .chat-new-divider::before{background:linear-gradient(90deg,transparent,#3b82f6)}
   .chat-new-divider::after{background:linear-gradient(270deg,transparent,#3b82f6)}
   .chat-new-divider button{border:0;border-radius:99px;padding:4px 12px;background:#dbeafe;color:#1d4ed8;font-weight:700;cursor:pointer;font:inherit;font-size:.78rem}
+  .msg-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
+  .msg-actions button{border:0;background:transparent;color:#64748b;font:inherit;font-size:.74rem;font-weight:600;cursor:pointer;padding:2px 4px;border-radius:6px}
+  .msg-actions button:hover{background:rgba(15,23,42,.08);color:#0f172a}.msg-actions button[hidden]{display:none}
+  .msg:not(:hover) .msg-actions{opacity:.55}
+  .msg-gone{font-style:italic;color:#94a3b8}
+  .msg-editor{margin-top:6px}.msg-editor textarea{width:100%;box-sizing:border-box;border:1.5px solid #3b82f6;border-radius:10px;padding:8px 10px;font:inherit;resize:vertical}
+  .msg-editor .row{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}.msg-editor button{border:0;border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;cursor:pointer}
+  .msg-editor .save{background:#2563eb;color:#fff}.msg-editor .cancel{background:#e2e8f0;color:#334155}
   .msg.fresh .bubble{box-shadow:0 0 0 2px rgba(37,99,235,.35);background:#eff6ff;transition:box-shadow .6s,background .6s}
 </style>
 <div class="chat-wrap">
@@ -53,6 +61,9 @@
     var csrf = document.querySelector('meta[name="csrf-token"]');
     var lastId = <%= @messages.last&.id.to_i %>;
     var pollUrl = "<%= poll_path_for(@chat) %>";
+    var changesUrl = "<%= changes_path_for(@chat) %>";
+    var since = "<%= (Time.current - 2.seconds).iso8601(3) %>";
+    var skew = <%= (Time.current.to_f * 1000).to_i %> - Date.now();        // the server clock decides how old a message is
 
     function toBottom() { list.scrollTop = list.scrollHeight; }
     function add(m) {                        // add a message once (own sends and polling can overlap)
@@ -61,6 +72,7 @@
       if (note) note.remove();
       list.insertAdjacentHTML("beforeend", m.html);
       lastId = m.id;
+      refreshActions();
     }
 
     // open where the person stopped reading (the "new messages" line), otherwise at the latest message
@@ -88,7 +100,74 @@
           if (nearBottom) toBottom();
         })
         .catch(function () {});
+      fetchChanges();
     }, 3000);
+
+    // ----- edit (first 5 minutes) and delete (first 24 hours) of your own messages -----
+    var EDIT_MS = 5 * 60 * 1000, DELETE_MS = 24 * 60 * 60 * 1000;
+    function nowMs() { return Date.now() + skew; }
+    function refreshActions() {
+      document.querySelectorAll('.msg[data-mine="1"]:not([data-deleted])').forEach(function (m) {
+        var box = m.querySelector(".msg-actions");
+        if (!box || m.querySelector(".msg-editor")) return;
+        var age = nowMs() - parseInt(m.dataset.created, 10);
+        var edit = box.querySelector(".msg-edit"), del = box.querySelector(".msg-del");
+        edit.hidden = age > EDIT_MS;
+        del.hidden = age > DELETE_MS;
+        box.hidden = edit.hidden && del.hidden;
+      });
+    }
+    setInterval(refreshActions, 15000);
+    refreshActions();
+
+    function swap(m) {                       // replace a message by its new version (edited or deleted)
+      var old = list.querySelector('.msg[data-id="' + m.id + '"]');
+      if (old) { old.outerHTML = m.html; refreshActions(); }
+    }
+    function api(url, method, data) {
+      return fetch(url, { method: method, body: data, credentials: "same-origin", headers: { "Accept": "application/json", "X-CSRF-Token": csrf ? csrf.content : "" } })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "This is not allowed."); return j; }); });
+    }
+    function startEdit(m) {
+      var text = m.querySelector(".text");
+      if (!text || m.querySelector(".msg-editor")) return;
+      var editor = document.createElement("div"); editor.className = "msg-editor";
+      var area = document.createElement("textarea"); area.rows = 2; area.maxLength = 2000; area.value = m.dataset.body || "";
+      var row = document.createElement("div"); row.className = "row";
+      var cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "cancel"; cancel.textContent = "Cancel";
+      var save = document.createElement("button"); save.type = "button"; save.className = "save"; save.textContent = "Save";
+      row.appendChild(cancel); row.appendChild(save); editor.appendChild(area); editor.appendChild(row);
+      text.hidden = true; m.querySelector(".msg-actions").hidden = true; text.insertAdjacentElement("afterend", editor);
+      function close() { editor.remove(); text.hidden = false; refreshActions(); }
+      function commit() {
+        var value = area.value.trim();
+        if (!value) return;
+        if (value === (m.dataset.body || "")) return close();
+        save.disabled = true;
+        var data = new FormData(); data.append("body", value);
+        api(m.dataset.url, "PATCH", data).then(swap).catch(function (e) { alert(e.message); close(); });
+      }
+      cancel.addEventListener("click", close); save.addEventListener("click", commit);
+      area.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); commit(); }
+        else if (e.key === "Escape") { close(); }
+      });
+      area.focus(); area.setSelectionRange(area.value.length, area.value.length);
+    }
+    list.addEventListener("click", function (e) {
+      var edit = e.target.closest(".msg-edit"), del = e.target.closest(".msg-del");
+      if (!edit && !del) return;
+      var m = e.target.closest(".msg");
+      if (edit) { startEdit(m); return; }
+      if (!confirm("Delete this message for everyone?")) return;
+      api(m.dataset.url, "DELETE").then(swap).catch(function (err) { alert(err.message); });
+    });
+    function fetchChanges() {                // what other people edited or deleted
+      fetch(changesUrl + "?since=" + encodeURIComponent(since), { headers: { "Accept": "application/json" }, credentials: "same-origin" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (!d) return; d.changes.forEach(swap); since = d.since; })
+        .catch(function () {});
+    }
 
     form.addEventListener("submit", function (e) {
       e.preventDefault();
