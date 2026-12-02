@@ -54,6 +54,12 @@
         <tr><td><%= i + 1 %></td><td><%= line.description %></td><td class="r"><%= format("%g", line.quantity.to_f) %> <%= line.unit %></td><td class="r"><%= inr(line.unit_price) %></td><td class="r"><%= inr(line.amount) %></td></tr>
       <% end %>
     </table>
+    <% if bill.returned_changes.any? %>
+      <p style="margin:6px 0 0"><b>Items taken back from the client</b> <span class="muted">(<%= bill.credit_total.positive? ? "their value is taken off the bill above" : "they do not change the amount above" %>)</span></p>
+      <table>
+        <% bill.returned_changes.each do |c| %><tr><td><%= c.catalog_item.name %></td><td class="r"><%= format("%g", c.quantity) %> <%= c.catalog_item.unit %></td><td><%= l c.happened_on, format: "%d %b %Y" %> · <%= c.condition == "damaged" ? "damaged" : "good, back in stock" %></td></tr><% end %>
+      </table>
+    <% end %>
     <table class="totals" style="width:60%;margin-left:auto">
       <tr><td>Items total</td><td class="r"><%= inr(bill.subtotal) %></td></tr>
       <% if bill.discount.positive? %><tr><td>Discount</td><td class="r">− <%= inr(bill.discount) %></td></tr><% end %>

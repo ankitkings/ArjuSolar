@@ -52,6 +52,20 @@
     </div>
   <% end %>
 
+  <% changes = r.site_item_changes.includes(:catalog_item).order(:id).to_a %>
+  <% if changes.any? %>
+    <div class="pt-card">
+      <h3>Items added or taken back</h3>
+      <table>
+        <tr><th>Date</th><th>What</th><th>Item</th><th>Amount</th></tr>
+        <% changes.each do |c| %>
+          <tr><td><%= l c.happened_on, format: "%d %b %Y" %></td><td><%= c.kind_label %></td><td><%= format("%g", c.quantity) %> × <%= c.catalog_item.name %></td>
+              <td><%= c.kind == "added" ? "+ #{inr(c.total)} on your bill" : (c.credit_applied.positive? ? "− #{inr(c.credit_applied)} off your bill" : "—") %></td></tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+
   <% if @installation %>
     <div class="pt-card">
       <h3>Your solar system</h3>

@@ -51,6 +51,14 @@ class Earnings
   private
 
   def parts_cost(request, installation)
+    base = quote_parts_cost(request, installation)
+    changes = SiteItemChange.where(service_request_id: request.id).includes(:catalog_item)
+    return base if changes.empty?
+    cost_of = ->(c) { c.quantity.to_d * (c.unit_cost || c.catalog_item.cost_price).to_d }
+    base.to_d + changes.select { |c| c.kind == "added" }.sum(&cost_of) - changes.select { |c| c.kind == "returned" && c.condition == "good" }.sum(&cost_of)
+  end
+
+  def quote_parts_cost(request, installation)
     quote = request.accepted_quote
     if quote && quote.quote_items.any?
       quote.quote_items.sum { |item| item.quantity.to_d * (item.cost_price || item.catalog_item&.cost_price || 0).to_d }

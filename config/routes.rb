@@ -93,6 +93,7 @@ Rails.application.routes.draw do
     resource :website, only: %i[show update], controller: "website"
     resource :subsidy_switch, only: %i[show update], controller: "subsidy_switch"
     resource :system_types, only: %i[show update], controller: "system_types"
+    get "site_items", to: "site_items#index", as: :site_items
     get "new_request", to: "new_requests#new", as: :new_request
     get "new_request/lookup", to: "new_requests#lookup", as: :lookup_new_request
     post "new_request", to: "new_requests#create", as: :create_request
@@ -120,7 +121,7 @@ Rails.application.routes.draw do
     patch "package_builder/:id", to: "package_builder#update", as: :update_package_builder
     resources :contact_entries, only: %i[create update destroy]
     resources :faq_items, only: %i[create update destroy]
-    resources :customers, only: %i[index create edit update destroy] do
+    resources :customers, only: %i[index show create edit update destroy] do
       member { post :resend }
       collection { patch :settings }
     end

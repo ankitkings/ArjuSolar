@@ -1,0 +1,48 @@
+<% billed = @requests.sum { |r| r.payment&.amount_due.to_d } %>
+<% paid = @requests.sum { |r| r.payment ? r.payment.amount_paid.to_d : 0 } %>
+<p><%= link_to "← Clients", admin_customers_path %></p>
+<h1><%= @customer.name %> <span class="muted" style="font-size:1rem">· client account</span></h1>
+<p class="muted"><%= @customer.email %> · <%= @customer.phone %> · <%= @customer.password_set? ? "can log in" : "has not set a password yet" %></p>
+
+<div class="stats">
+  <div class="stat"><b><%= @requests.size %></b><span>Requests</span></div>
+  <div class="stat"><b><%= inr(billed) %></b><span>Billed (including extra items)</span></div>
+  <div class="stat"><b><%= inr(paid) %></b><span>Paid</span></div>
+  <div class="stat <%= 'alert' if billed > paid %>"><b><%= inr([billed - paid, 0].max) %></b><span>Still to pay</span></div>
+</div>
+
+<h2>Requests and bills</h2>
+<div class="table-wrap"><table>
+  <tr><th>Request</th><th>Stage</th><th class="right">Bill</th><th class="right">Paid</th><th class="right">Balance</th><th></th></tr>
+  <% @requests.each do |r| %>
+    <% pay = r.payment %>
+    <tr>
+      <td><%= link_to "##{r.id}", admin_service_request_path(r) %> · <%= r.created_at.strftime("%d %b %Y") %></td><td><%= r.status.humanize %></td>
+      <td class="right"><%= pay&.amount_due ? inr(pay.amount_due) : "—" %></td><td class="right"><%= pay ? inr(pay.amount_paid) : "—" %></td>
+      <td class="right"><%= pay&.balance ? inr(pay.balance) : "—" %></td>
+      <td><%= link_to "Bill", admin_payment_bill_path(pay) if pay && pay.receipts.any? %></td>
+    </tr>
+  <% end %>
+  <% if @requests.empty? %><tr><td colspan="6" class="muted">No request is linked to this client yet.</td></tr><% end %>
+</table></div>
+
+<h2>Items added or taken back</h2>
+<div class="table-wrap"><table>
+  <tr><th>Date</th><th>Request</th><th>What</th><th>Item</th><th class="right">On the bill</th><th>Note</th></tr>
+  <% @changes.each do |c| %>
+    <tr><td><%= l c.happened_on, format: "%d %b %Y" %></td><td><%= link_to "##{c.service_request_id}", admin_service_request_path(c.service_request) %></td>
+        <td><%= c.kind_label %><%= " (#{c.condition == 'damaged' ? 'damaged' : 'back in stock'})" if c.kind == "returned" %></td>
+        <td><%= c %></td><td class="right"><%= c.kind == "added" ? inr(c.total) : (c.credit_applied.positive? ? "− #{inr(c.credit_applied)}" : "—") %></td><td><%= c.note.presence || "—" %> <span class="muted small">· <%= c.creator_name %></span></td></tr>
+  <% end %>
+  <% if @changes.empty? %><tr><td colspan="6" class="muted">Nothing was added or taken back.</td></tr><% end %>
+</table></div>
+
+<h2>Money returned to the client</h2>
+<div class="table-wrap"><table>
+  <tr><th>Asked</th><th>Request</th><th class="right">Amount</th><th>Reason</th><th>Status</th></tr>
+  <% @returns.each do |x| %>
+    <tr><td><%= l x.created_at, format: "%d %b %Y" %></td><td><%= link_to "##{x.payment.service_request_id}", admin_service_request_path(x.payment.service_request) %></td>
+        <td class="right"><%= inr(x.amount) %></td><td><%= x.reason %></td><td><%= x.status_label %></td></tr>
+  <% end %>
+  <% if @returns.empty? %><tr><td colspan="5" class="muted">No payment was returned.</td></tr><% end %>
+</table></div>

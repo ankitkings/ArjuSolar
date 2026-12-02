@@ -43,6 +43,11 @@
   #ik-summary{list-style:none;margin:6px 0 0;padding:0}#ik-summary li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed #e2e8f0;font-size:.88rem}#ik-summary li span{color:var(--mut)}#ik-summary li b{text-align:right;word-break:break-word}
   #ik-missing{margin:10px 0 0;padding:0;list-style:none;font-size:.84rem;color:var(--bad)}#ik-missing li::before{content:"○ "}
   .ik-go{width:100%;margin-top:14px;min-height:48px;font-size:1rem!important}.ik-go[disabled]{opacity:.65;cursor:progress}
+  .ik-row{display:grid;grid-template-columns:minmax(0,3fr) 120px 170px 46px;gap:10px;align-items:start;margin-bottom:12px}
+  .ik-row select,.ik-row input{width:100%;box-sizing:border-box;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit}
+  .ik-row-return{grid-template-columns:minmax(0,3fr) 100px 135px 195px 46px}
+  .ik-row .btn{min-height:46px;padding:0}
+  @media(max-width:760px){.ik-row,.ik-row-return{grid-template-columns:1fr 1fr}.ik-row>div:first-child{grid-column:1/-1}}
   .ik-draft{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#eff6ff;border:1.5px solid #bfdbfe;margin-bottom:14px;font-size:.9rem}.ik-draft[hidden]{display:none}
   .ik-alert{padding:12px 16px;border-radius:12px;background:#fef2f2;border-left:5px solid var(--bad);color:#991b1b;font-weight:600;margin-bottom:14px}
   .ik-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:14px 0}
@@ -138,6 +143,40 @@
               <div class="c12" id="ik-force-wrap" <%= "hidden" unless @duplicate %>><label class="ik-toggle"><%= check_box_tag :force, "1", false %> <span>Plan another visit<br><small class="muted">A visit is already planned for this system, and this is a different issue.</small></span></label></div></div>
           </div>
 
+        <% elsif %w[extra_items item_return].include?(@type) %>
+          <% extra = @type == "extra_items" %>
+          <div class="ik-card">
+            <h3><span class="n">1</span> Which client's installed system?</h3><p class="sub">Type a name, phone number or request number.</p>
+            <div class="ik-field c12" data-field>
+              <div class="ik-combo"><input type="text" id="ik-search" autocomplete="off" placeholder="🔍 Search the client …"><ul class="ik-list" id="ik-list" hidden></ul></div>
+              <%= hidden_field_tag :request_id, params[:request_id] %><div class="ik-pick" id="ik-picked" hidden></div><small class="ik-msg"></small>
+            </div>
+          </div>
+          <div class="ik-card">
+            <h3><span class="n">2</span> <%= extra ? "Which extra items were fitted?" : "Which items were taken back?" %></h3>
+            <p class="sub"><%= extra ? "Each item leaves the stock, and its price is added to the client's bill." : "Items in good condition go back into the stock. Damaged ones are only recorded." %></p>
+            <div id="ik-items"></div>
+            <div class="ik-field c12" data-field><input type="hidden" id="items_ok" value=""><small class="ik-msg"></small></div>
+            <button type="button" class="btn hold" id="ik-add-item">+ Add an item</button>
+            <p class="muted" id="ik-items-total" style="margin:10px 0 0"></p>
+          </div>
+          <% unless extra %>
+            <div class="ik-card">
+              <h3><span class="n">3</span> The money</h3>
+              <p class="sub">The value of the returned items is taken off the client's bill. If the client had already paid more than the new bill, that money goes back to the client.</p>
+              <ul id="ik-money" style="list-style:none;margin:0;padding:0"></ul>
+              <div id="ik-refund-opts" hidden style="margin-top:12px">
+                <%= hidden_field_tag :give_back, "0", id: nil %>
+                <label class="ik-toggle"><%= check_box_tag :give_back, "1", params[:give_back] != "0" %> <span>Pay the money back to the client<br><small class="muted"><%= actor == "admin" ? "A payment return is created and approved. Mark it returned when the money has gone back." : "A payment return is created. The admin has to approve it." %></small></span></label>
+                <div class="ik-field" style="margin-top:12px"><label>Money goes back by</label><div class="ik-chips"><% PaymentReturn::MODES.each do |k, label| %><label class="ik-chip"><%= radio_button_tag :mode, k, (params[:mode] || "bank_transfer") == k, id: "mode_#{k}" %><span><%= label %></span></label><% end %></div></div>
+              </div>
+            </div>
+          <% end %>
+          <div class="ik-card">
+            <h3><span class="n"><%= extra ? 3 : 4 %></span> A note</h3>
+            <div class="ik-field c12"><label for="note">Note (optional)</label><%= text_area_tag :note, params[:note], maxlength: 300, placeholder: "Why was it needed? Where was it fitted? …" %></div>
+          </div>
+
         <% elsif @type == "payment_return" %>
           <div class="ik-card">
             <h3><span class="n">1</span> Which client's payment?</h3><p class="sub">Type a name, phone number or request number.</p>
@@ -181,7 +220,23 @@
 
   <%
     installed = (@installed || []).map { |r| i = r.installation; { id: r.id, name: r.name, phone: r.phone, address: r.address.to_s, kw: i.capacity_kw.to_f, on: i.installed_on.strftime("%d %b %Y"), warranty: Warranty.active?(i), ends: Warranty.ends_on(i).strftime("%d %b %Y") } }
+    if @type == "item_return"
+      later = SiteItemChange.added.where(service_request_id: (@installed || []).map(&:id)).order(:id).pluck(:service_request_id, :catalog_item_id, :unit_price)
+      installed.zip(@installed).each do |h, r|
+        pay = r.payment
+        quote = r.quotes.find { |q| q.status == "accepted" }
+        h[:due] = pay&.amount_due.to_f
+        h[:paid] = pay ? pay.amount_paid.to_f : 0.0
+        h[:asked] = pay ? @asked_back[pay.id].to_f : 0.0
+        h[:billed] = quote ? quote.quote_items.to_h { |q| [q.catalog_item_id, q.unit_price.to_f] } : {}
+        later.each { |rid, cid, price| h[:billed][cid] = price.to_f if rid == r.id }
+      end
+    end
     payments = (@payments || []).map { |p| left = [p.amount_paid.to_d - @asked_back[p.id].to_d, 0].max; { id: p.id, name: p.service_request.name, phone: p.service_request.phone, req: p.service_request_id, paid: p.amount_paid.to_f, left: left.to_f } }
+  %>
+  <%
+    parts = (@parts || []).map { |c| { id: c.id, name: c.name, cat: c.category_label, unit: c.unit, price: c.unit_price.to_f, stock: (c.tracks_stock? ? [c.available_quantity, 0].max.to_f : nil) } }
+    submitted = params[:items].respond_to?(:map) ? Array(params[:items]).map { |r| r.respond_to?(:to_unsafe_h) ? r.to_unsafe_h : {} } : []
   %>
   <script>
     (function () {
@@ -190,6 +245,7 @@
       var TYPE = form.dataset.type, LOOKUP = form.dataset.lookup;
       var INSTALLED = <%= raw json_escape(installed.to_json) %>, PAYMENTS = <%= raw json_escape(payments.to_json) %>;
       var SERVER_ERROR = <%= @error ? "true" : "false" %>;
+      var PARTS = <%= raw json_escape(parts.to_json) %>, SUBMITTED = <%= raw json_escape(submitted.to_json) %>;
 
       // <pure>
       function digits(text) { return String(text || "").replace(/\D/g, ""); }
@@ -227,13 +283,16 @@
       } else if (TYPE === "technical_issue") {
         rule("request_id", function (v) { return !!v; }, "Choose the installed system.");
         rule("details", function (v) { return v.trim().length >= 10; }, "Describe it in at least 10 characters.");
+      } else if (TYPE === "extra_items" || TYPE === "item_return") {
+        rule("request_id", function (v) { return !!v; }, "Choose the installed system.");
+        rule("items_ok", function (v) { return !!v; }, "Add at least one item and its quantity.");
       } else if (TYPE === "payment_return") {
         rule("payment_id", function (v) { return !!v; }, "Choose the client's payment.");
         rule("amount", function (v) { var n = parseFloat(v), max = parseFloat(el("amount").max || "0"); return n > 0 && (!max || n <= max + 0.001); }, "Enter an amount that is not more than can be returned.");
         rule("reason", function (v) { return v.trim().length >= 5; }, "Write the reason (at least 5 characters).");
       }
       var labels = { service_request_name: "Name", service_request_phone: "Mobile number", service_request_email: "E-mail", service_request_address: "Address",
-                     request_id: "Installed system", details: "Description", payment_id: "Client's payment", amount: "Amount", reason: "Reason" };
+                     request_id: "Installed system", details: "Description", payment_id: "Client's payment", amount: "Amount", reason: "Reason", items_ok: "Items" };
 
       function check(showErrors) {
         var first = null, missing = [], passed = 0;
@@ -265,6 +324,12 @@
           var s = INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0];
           if (s) { add("Client", s.name); add("System", s.kw + " kW, installed " + s.on); add("Warranty", s.warranty ? "until " + s.ends : "ended " + s.ends); }
           add("Issue", val("details").trim().slice(0, 80)); add("Visit on", val("preferred_on"));
+        } else if (TYPE === "extra_items" || TYPE === "item_return") {
+          var sys = INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0];
+          if (sys) { add("Client", sys.name); add("System", sys.kw + " kW, installed " + sys.on); }
+          var picked = collectRows().filter(function (r) { return r.part && r.qty > 0; });
+          picked.forEach(function (r) { add(r.part.name, r.qty + " " + r.part.unit + (TYPE === "extra_items" ? " · " + inr(r.qty * r.price) : (r.condition === "damaged" ? " · damaged" : ""))); });
+          if (TYPE === "extra_items" && picked.length) add("Added to the bill", inr(picked.reduce(function (s, r) { return s + r.qty * r.price; }, 0)));
         } else if (TYPE === "payment_return") {
           var p = PAYMENTS.filter(function (x) { return String(x.id) === val("payment_id"); })[0];
           if (p) { add("Client", p.name); add("Paid so far", inr(p.paid)); add("Can return", inr(p.left)); }
@@ -339,11 +404,11 @@
       function textNode(tag, text, cls) { var n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; }
 
       var picker = null;
-      if (TYPE === "technical_issue") {
+      if (TYPE === "technical_issue" || TYPE === "extra_items" || TYPE === "item_return") {
         picker = combo(INSTALLED, function (s) { return "#" + s.id + " " + s.name + " " + s.phone + " " + s.address; },
           function (s) { var d = document.createElement("div"); d.appendChild(textNode("b", s.name + " · #" + s.id)); d.appendChild(textNode("small", s.phone + " · " + s.kw + " kW · installed " + s.on)); return d; },
           function (s) { var d = document.createElement("div"); d.appendChild(textNode("b", s.name + " (#" + s.id + ")")); d.appendChild(textNode("small", s.phone + " · " + s.kw + " kW · installed " + s.on + " · ")); d.lastChild.appendChild(textNode("span", s.warranty ? "Warranty until " + s.ends : "Warranty ended " + s.ends, "ik-badge " + (s.warranty ? "g" : "r"))); return d; },
-          function () {}, "request_id");
+          function () { if (typeof applyBilledPrices === "function") applyBilledPrices(); }, "request_id");
       } else if (TYPE === "payment_return") {
         var amount = el("amount");
         var afterNote = function () { var left = parseFloat(amount.max || "0"), n = parseFloat(amount.value) || 0; el("ik-after").textContent = left ? (n > 0 ? "Still returnable after this: " + inr(Math.max(left - n, 0)) : "Can return up to " + inr(left)) : ""; };
@@ -361,18 +426,123 @@
       form.querySelectorAll("[data-count-for]").forEach(function (c) { var t = el(c.dataset.countFor); var u = function () { c.textContent = t.value.length + " / " + t.maxLength; }; t.addEventListener("input", u); u(); });
       form.querySelectorAll(".ik-chip input").forEach(function (r) { r.addEventListener("click", function () { if (r.dataset.was === "1") { r.checked = false; r.dispatchEvent(new Event("input", { bubbles: true })); } form.querySelectorAll('input[name="' + r.name + '"]').forEach(function (o) { o.dataset.was = o.checked ? "1" : ""; }); }); if (r.checked) r.dataset.was = "1"; });
 
+      // ----- the items table (extra items fitted / items taken back) -----
+      var itemsBox = el("ik-items"), isExtra = TYPE === "extra_items";
+      function partOf(id) { return PARTS.filter(function (p) { return String(p.id) === String(id); })[0] || null; }
+      function collectRows() {
+        if (!itemsBox) return [];
+        return Array.prototype.map.call(itemsBox.querySelectorAll(".ik-row"), function (row) {
+          var part = partOf(row.querySelector(".r-part").value), price = row.querySelector(".r-price"), cond = row.querySelector(".r-cond");
+          return { id: row.querySelector(".r-part").value, part: part, qty: parseFloat(row.querySelector(".r-qty").value) || 0, price: price ? (parseFloat(price.value) || 0) : 0, condition: cond ? cond.value : "good" };
+        });
+      }
+      function updateItems() {
+        if (!itemsBox) return;
+        var rows = collectRows(), ok = rows.some(function (r) { return r.part && r.qty > 0; });
+        el("items_ok").value = ok ? "1" : "";
+        var total = rows.reduce(function (s, r) { return s + (r.part ? r.qty * r.price : 0); }, 0), back = rows.filter(function (r) { return r.part && r.qty > 0 && r.condition === "good"; }).length;
+        el("ik-items-total").textContent = !ok ? "" : (isExtra ? "Added to the client's bill: " + inr(total) : "Value of the returned items: " + inr(total) + " · " + back + " of " + rows.filter(function (r) { return r.part && r.qty > 0; }).length + " go back into the stock.");
+        Array.prototype.forEach.call(itemsBox.querySelectorAll(".ik-row"), function (row, i) {
+          var r = rows[i], hint = row.querySelector(".r-hint");
+          if (!r.part) { hint.textContent = ""; return; }
+          var short = isExtra && r.part.stock !== null && r.qty > r.part.stock;
+          hint.textContent = (r.part.stock !== null ? "In stock: " + r.part.stock + " " + r.part.unit : "No stock kept for this part") + (short ? " – not enough!" : "");
+          hint.style.color = short ? "#dc2626" : "";
+        });
+        updateMoney();
+        refresh();
+      }
+
+      // what the client paid for a part (the quotation or an item fitted later), else the price list
+      function billedPrice(part) {
+        var client = INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0];
+        return client && client.billed && client.billed[part.id] !== undefined ? client.billed[part.id] : part.price;
+      }
+      // when the client is chosen or changed, the prices that were not typed by hand follow what that client paid
+      function applyBilledPrices() {
+        if (!itemsBox || isExtra) return;
+        Array.prototype.forEach.call(itemsBox.querySelectorAll(".ik-row"), function (row) {
+          var p = partOf(row.querySelector(".r-part").value), price = row.querySelector(".r-price");
+          if (p && (price.dataset.auto === "1" || price.value === "")) { price.value = billedPrice(p); price.dataset.auto = "1"; }
+        });
+        updateItems();
+      }
+      // the money of a return: the bill goes down, and what the client paid beyond the new bill goes back
+      function updateMoney() {
+        var list = el("ik-money");
+        if (!list) return;
+        function line(label, text, strong) {
+          var li = document.createElement("li"), a = document.createElement("span"), b = document.createElement(strong ? "strong" : "b");
+          li.style.cssText = "display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed #e2e8f0";
+          a.textContent = label; a.style.color = "#64748b"; b.textContent = text; li.appendChild(a); li.appendChild(b); list.appendChild(li);
+        }
+        list.innerHTML = ""; el("ik-refund-opts").hidden = true;
+        var client = INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0];
+        var rows = collectRows().filter(function (r) { return r.part && r.qty > 0; });
+        if (!client || !rows.length) { line("", "Choose the client and the items to see the money."); return; }
+        var value = rows.reduce(function (s, r) { return s + r.qty * r.price; }, 0);
+        line("Value of the returned items", inr(value));
+        if (!(client.due > 0)) { line("The bill", "This client has no bill amount, so no money is returned."); return; }
+        var newDue = Math.max(client.due - value, 0), credit = client.due - newDue;
+        line("The bill goes down by", inr(credit) + "  (from " + inr(client.due) + " to " + inr(newDue) + ")");
+        var excess = Math.max(client.paid - client.asked - newDue, 0);
+        if (excess > 0) { line("Money to pay back to the client", inr(excess), true); el("ik-refund-opts").hidden = false; }
+        else { line("Money to pay back", "None. The client has paid " + inr(client.paid) + " and still owes " + inr(Math.max(newDue - client.paid, 0)) + "."); }
+      }
+      function addRow(preset) {
+        var row = document.createElement("div"); row.className = "ik-row" + (isExtra ? "" : " ik-row-return");
+        var a = document.createElement("div"), b = document.createElement("div"), c = document.createElement("div"), d = document.createElement("div"), e = document.createElement("div");
+        var select = document.createElement("select"); select.className = "r-part"; select.name = "items[][catalog_item_id]";
+        var groups = {}; select.innerHTML = '<option value="">Choose a part …</option>';
+        PARTS.forEach(function (p) { (groups[p.cat] = groups[p.cat] || []).push(p); });
+        Object.keys(groups).forEach(function (cat) { var g = document.createElement("optgroup"); g.label = cat; groups[cat].forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; g.appendChild(o); }); select.appendChild(g); });
+        var hint = document.createElement("small"); hint.className = "r-hint ik-hint";
+        a.appendChild(select); a.appendChild(hint);
+        var qty = document.createElement("input"); qty.type = "number"; qty.className = "r-qty"; qty.name = "items[][quantity]"; qty.min = "0.01"; qty.step = "any"; qty.placeholder = "How many";
+        b.appendChild(qty);
+        var price = document.createElement("input"); price.type = "number"; price.className = "r-price"; price.name = "items[][price]"; price.min = "0"; price.step = "0.01"; price.placeholder = isExtra ? "Price each ₹" : "Refund each ₹";
+        c.appendChild(price);
+        select.addEventListener("change", function () { var p = partOf(select.value); if (p) { price.value = isExtra ? p.price : billedPrice(p); price.dataset.auto = "1"; qty.placeholder = p.unit; } updateItems(); });
+        price.addEventListener("input", function () { price.dataset.auto = ""; });
+        if (!isExtra) {
+          var cond = document.createElement("select"); cond.className = "r-cond"; cond.name = "items[][condition]";
+          cond.innerHTML = '<option value="good">Good: back to stock</option><option value="damaged">Damaged: not added to stock</option>';
+          e.appendChild(cond); cond.addEventListener("change", updateItems);
+        }
+        var remove = document.createElement("button"); remove.type = "button"; remove.className = "btn stop"; remove.textContent = "✕"; remove.title = "Remove";
+        remove.addEventListener("click", function () { row.remove(); if (!itemsBox.children.length) addRow(); updateItems(); });
+        d.appendChild(remove);
+        row.appendChild(a); row.appendChild(b); row.appendChild(c); if (!isExtra) row.appendChild(e); row.appendChild(d);
+        qty.addEventListener("input", updateItems);
+        price.addEventListener("input", updateItems);
+        itemsBox.appendChild(row);
+        if (preset) {
+          select.value = preset.catalog_item_id || preset.id || ""; qty.value = preset.quantity || preset.qty || "";
+          if (preset.price !== undefined && preset.price !== "") row.querySelector(".r-price").value = preset.price;
+          if (!isExtra && (preset.condition)) row.querySelector(".r-cond").value = preset.condition;
+        }
+      }
+      function setRows(list) { itemsBox.innerHTML = ""; (list && list.length ? list : [null]).forEach(function (r) { addRow(r && { id: r.id || r.catalog_item_id, qty: r.qty || r.quantity, price: r.price, condition: r.condition }); }); updateItems(); }
+      if (itemsBox) {
+        el("ik-add-item").addEventListener("click", function () { addRow(); updateItems(); });
+        setRows(SUBMITTED);
+      }
+
       // ----- a draft is kept while you type, and nothing is lost by a click on the wrong link -----
       var KEY = "ik-draft:" + TYPE, dirty = false, sending = false, saveTimer = null;
       function snapshot() {
         var data = {};
         Array.prototype.forEach.call(form.elements, function (f) {
-          if (!f.name || f.name === "authenticity_token" || f.name === "type" || f.name === "utf8" || f.type === "submit") return;
+          if (!f.name || f.name === "authenticity_token" || f.name === "type" || f.name === "utf8" || f.type === "submit" || f.name.indexOf("items[") === 0) return;
           if (f.type === "radio") { if (f.checked) data[f.name] = f.value; } else if (f.type === "checkbox") { data[f.name] = f.checked ? f.value : ""; } else { data[f.name] = f.value; }
         });
+        if (itemsBox) data.__items = collectRows().map(function (r) { return { id: r.id, qty: r.qty, price: r.price, condition: r.condition }; });
         return data;
       }
       function restore(data) {
+        if (itemsBox && data.__items) setRows(data.__items);
         Object.keys(data).forEach(function (name) {
+          if (name === "__items") return;
           var fields = form.querySelectorAll('[name="' + name.replace(/"/g, '\\"') + '"]');
           Array.prototype.forEach.call(fields, function (f) {
             if (f.type === "radio") f.checked = f.value === data[name]; else if (f.type === "checkbox") f.checked = !!data[name]; else f.value = data[name];
@@ -388,7 +558,7 @@
       window.addEventListener("beforeunload", function (e) { if (dirty && !sending) { e.preventDefault(); e.returnValue = ""; } });
       try {
         var stored = JSON.parse(localStorage.getItem(KEY) || "null");
-        var fresh = stored && (Date.now() - stored.at) < 1000 * 60 * 60 * 24 * 3 && Object.keys(stored.data).some(function (k) { return stored.data[k]; });
+        var fresh = stored && (Date.now() - stored.at) < 1000 * 60 * 60 * 24 * 3 && Object.keys(stored.data).some(function (k) { var v = stored.data[k]; return Array.isArray(v) ? v.some(function (r) { return r.id || r.qty; }) : v; });
         if (fresh && !SERVER_ERROR) {
           el("ik-draft").hidden = false;
           el("ik-restore").addEventListener("click", function () { restore(stored.data); el("ik-draft").hidden = true; });
@@ -405,7 +575,7 @@
       });
       form.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); if (form.requestSubmit) form.requestSubmit(); } });
 
-      var go = el("ik-go"); go.textContent = { installation: "Create the installation request", site_visit: "Create the site visit request", technical_issue: "Plan the servicing visit", payment_return: "Send the payment return" }[TYPE] || "Create";
+      var go = el("ik-go"); go.textContent = { installation: "Create the installation request", site_visit: "Create the site visit request", technical_issue: "Plan the servicing visit", payment_return: "Send the payment return", extra_items: "Add the items to the bill", item_return: "Record the returned items" }[TYPE] || "Create";
       refresh();
     })();
   </script>

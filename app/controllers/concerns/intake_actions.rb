@@ -46,7 +46,12 @@ module IntakeActions
   # what the page needs, depending on the type
   def prepare
     @packages = SolarPackage.available.order(:capacity_kw)
-    @installed = ServiceRequest.joins(:installation).includes(:installation).order(id: :desc).limit(300).to_a if @type == "technical_issue"
+    @installed = ServiceRequest.joins(:installation).includes(:installation).order(id: :desc).limit(300).to_a if %w[technical_issue extra_items item_return].include?(@type)
+    if @type == "item_return"       # what each client paid, owes and was already asked to get back, so the page can show the money
+      @installed = ServiceRequest.joins(:installation).includes(:installation, { payment: :receipts }, { quotes: :quote_items }).order(id: :desc).limit(300).to_a
+      @asked_back = PaymentReturn.where.not(status: "rejected").group(:payment_id).sum(:amount)
+    end
+    @parts = CatalogItem.available.to_a.sort_by { |c| [c.category.to_s, c.name] } if %w[extra_items item_return].include?(@type)
     if @type == "payment_return"
       @payments = Payment.joins(:receipts).where(receipts: { clearing_status: [nil, "cleared"] }).distinct.includes(:service_request, :receipts).order(id: :desc).limit(150).to_a
       @asked_back = PaymentReturn.where.not(status: "rejected").group(:payment_id).sum(:amount)

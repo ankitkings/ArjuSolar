@@ -22,8 +22,29 @@ class Bill
   def waiting_cheques = receipts.select(&:waiting_for_bank?)
 
   # the installed items
-  def lines
-    @lines ||=
+  def lines = (@lines ||= base_lines + extra_lines + credit_lines)
+
+  # items fitted later: they are part of the bill
+  def extra_lines
+    extra_changes.map do |c|
+      Line.new(description: "#{c.catalog_item.name} (added later, #{c.happened_on.strftime('%d %b %Y')})", quantity: c.quantity, unit: c.catalog_item.unit, unit_price: c.unit_price, amount: c.total)
+    end
+  end
+
+  # items taken back that lowered the bill: they are taken off
+  def credit_lines
+    returned_changes.select { |c| c.credit_applied.to_d.positive? }.map do |c|
+      Line.new(description: "#{c.catalog_item.name} (returned, #{c.happened_on.strftime('%d %b %Y')})", quantity: c.quantity, unit: c.catalog_item.unit,
+               unit_price: -c.unit_price, amount: -c.credit_applied)
+    end
+  end
+
+  def credit_total = returned_changes.sum { |c| c.credit_applied.to_d }
+
+  def extra_changes = (@extra_changes ||= SiteItemChange.added.where(service_request_id: service_request.id).includes(:catalog_item).order(:id).to_a)
+  def returned_changes = (@returned_changes ||= SiteItemChange.returned.where(service_request_id: service_request.id).includes(:catalog_item).order(:id).to_a)
+
+  def base_lines
       if quote && quote.quote_items.any?
         quote.quote_items.order(:position, :id).map do |item|
           Line.new(description: item.description, quantity: item.quantity, unit: item.unit, unit_price: item.unit_price, amount: item.line_total)
@@ -32,7 +53,8 @@ class Bill
         [Line.new(description: quote.system_name.presence || "Solar system#{" #{format('%g', quote.capacity_kw)} kW" if quote.capacity_kw}",
                   quantity: 1, unit_price: quote.list_price, amount: quote.list_price)]
       else
-        [Line.new(description: "Solar system installation#{" – #{installation.summary}" if installation}", quantity: 1, unit_price: total, amount: total)]
+        base = total - extra_changes.sum(&:total) + credit_total   # extra items and returned items are listed on their own lines
+        [Line.new(description: "Solar system installation#{" – #{installation.summary}" if installation}", quantity: 1, unit_price: base, amount: base)]
       end
   end
 
