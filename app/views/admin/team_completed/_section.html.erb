@@ -1,0 +1,23 @@
+<section class="no-print" id="team-completed" style="margin-top:30px">
+  <h2>✅ Completed tasks of the team</h2>
+  <p class="muted small">Every step a person finished (a site visit, an installation, a call, a payment collected, a servicing visit). Click a name to see the details.</p>
+  <div class="stats">
+    <div class="stat"><b><%= rows.sum { |_, w| w.today } %></b><span>Done today (everybody)</span></div>
+    <div class="stat"><b><%= rows.sum { |_, w| w.this_week } %></b><span>This week</span></div>
+    <div class="stat"><b><%= rows.sum { |_, w| w.this_month } %></b><span>This month</span></div>
+    <div class="stat"><b><%= rows.sum { |_, w| w.total } %></b><span>In total</span></div>
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th>Team member</th><th>Role</th><th class="right">Today</th><th class="right">This week</th><th class="right">This month</th><th class="right">In total</th><th></th></tr>
+    <% rows.each do |member, work| %>
+      <tr style="<%= 'opacity:.6' unless member.active? %>">
+        <td><%= link_to member.name, admin_team_completed_path(member) %><%= " (not active)" unless member.active? %></td>
+        <td><%= member.department_label %></td>
+        <td class="right"><%= work.today %></td><td class="right"><%= work.this_week %></td><td class="right"><%= work.this_month %></td>
+        <td class="right"><b><%= work.total %></b></td>
+        <td><%= link_to "See the tasks →", admin_team_completed_path(member) %></td>
+      </tr>
+    <% end %>
+    <% if rows.empty? %><tr><td colspan="7" class="muted">No team members yet.</td></tr><% end %>
+  </table></div>
+</section>

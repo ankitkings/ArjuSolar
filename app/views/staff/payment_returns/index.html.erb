@@ -1,14 +1,62 @@
 <p><%= link_to "← My tasks", staff_root_path %></p>
-<h1>My payment returns</h1>
+<h1>💸 Payment returns</h1>
 <p><%= link_to "➕ Ask for a payment return", staff_new_request_path(type: "payment_return"), class: "btn go" %></p>
+
+<% if @cashier %>
+  <h2>To give back now <span class="muted" style="font-size:.9rem">(approved by the admin)</span></h2>
+  <% if @to_pay.empty? %>
+    <div class="panel muted">Nothing to give back at the moment.</div>
+  <% else %>
+    <div class="table-wrap"><table>
+      <tr><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Approved</th><th>Give it back</th></tr>
+      <% @to_pay.each do |r| %>
+        <% req = r.service_request %>
+        <tr>
+          <td><b><%= req.name %></b><br><span class="muted small"><%= req.phone %> · request #<%= req.id %></span></td>
+          <td class="right"><b><%= inr(r.amount) %></b></td>
+          <td><%= r.reason %></td>
+          <td><span class="small"><%= r.decided_by %><br><%= l r.decided_at, format: "%d %b, %I:%M %p" if r.decided_at %></span></td>
+          <td>
+            <%= form_with url: staff_returned_payment_return_path(r), method: :post, class: "inline-form" do %>
+              <%= select_tag :mode, options_for_select(PaymentReturn::MODES.map { |k, label| [label, k] }, r.mode), style: "width:140px" %>
+              <%= text_field_tag :reference, nil, placeholder: "Reference (optional)", style: "width:150px" %>
+              <%= submit_tag "✔ Money returned", class: "btn go", onclick: "return confirm(#{"Did you give #{inr(r.amount)} back to #{req.name}?".to_json})" %>
+            <% end %>
+          </td>
+        </tr>
+      <% end %>
+    </table></div>
+  <% end %>
+
+  <% if @waiting.any? %>
+    <h2>Waiting for the admin's approval</h2>
+    <div class="table-wrap"><table>
+      <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>By</th><th>Reason</th></tr>
+      <% @waiting.each do |r| %>
+        <tr><td><%= l r.created_at, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td><td class="right"><%= inr(r.amount) %></td><td><%= r.requester_name %></td><td><%= r.reason %></td></tr>
+      <% end %>
+    </table></div>
+  <% end %>
+
+  <h2>Returned recently</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Returned</th><th>Client</th><th class="right">Amount</th><th>By</th><th>Reference</th></tr>
+    <% @recent.each do |r| %>
+      <tr><td><%= l r.returned_on, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td><td class="right"><%= inr(r.amount) %></td><td><%= r.returned_by %></td><td><%= r.reference.presence || "—" %></td></tr>
+    <% end %>
+    <% if @recent.empty? %><tr><td colspan="5" class="muted">No payment was returned yet.</td></tr><% end %>
+  </table></div>
+<% end %>
+
+<h2><%= @cashier ? "The ones I asked for" : "My payment returns" %></h2>
 <div class="table-wrap"><table>
-  <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Status</th></tr>
-  <% @returns.each do |r| %>
+  <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Where it is</th></tr>
+  <% @mine.each do |r| %>
     <tr>
       <td><%= l r.created_at, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td>
       <td class="right"><%= inr(r.amount) %></td><td><%= r.reason %></td>
-      <td><%= r.status_label %><%= " – #{r.decision_note}" if r.decision_note.present? %></td>
+      <td><%= r.status_label %><%= " – #{r.decision_note}" if r.decision_note.present? %><%= " (#{l r.returned_on, format: '%d %b'}, by #{r.returned_by})" if r.status == "returned" && r.returned_on %></td>
     </tr>
   <% end %>
-  <% if @returns.empty? %><tr><td colspan="5" class="muted">You have not asked for a payment return.</td></tr><% end %>
+  <% if @mine.empty? %><tr><td colspan="5" class="muted">You have not asked for a payment return.</td></tr><% end %>
 </table></div>

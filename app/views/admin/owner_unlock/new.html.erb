@@ -15,5 +15,10 @@
     <% end %>
     <%= submit_tag (@lock.nil? ? "Create the password and open" : "Open"), class: "btn go" %>
   <% end %>
-  <% if @lock %><p class="muted small">Forgotten it? It can be reset in the server console with <code>bin/rails runner 'OwnerLock.reset!'</code>, after which you choose a new one.</p><% end %>
+  <% if @lock %>
+    <hr style="border:0;border-top:1px solid #e2e8f0;margin:18px 0">
+    <h3 style="margin:0 0 6px">Forgotten the owner password?</h3>
+    <p class="muted small">We e-mail a link to <b><%= @lock.masked_email.presence || "the owner" %></b>. It works for <%= OwnerLock::RESET_HOURS %> hour and only once.</p>
+    <%= button_to "✉️ Send me a reset link", admin_owner_reset_request_path(return_to: @return_to), method: :post, class: "btn hold" %>
+  <% end %>
 </div>

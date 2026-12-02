@@ -1,5 +1,12 @@
+<% to_return = current_staff.department == "cashier" ? PaymentReturn.with_cashier.to_a : [] %>
+<% if to_return.any? %>
+  <div class="no-print" style="margin:6px 0 14px;padding:14px 18px;border-radius:14px;background:#fef3c7;border-left:6px solid #f59e0b;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+    <span>💸 <b><%= pluralize(to_return.size, "payment return") %></b> approved by the admin – give <b><%= inr(to_return.sum(&:amount)) %></b> back to <%= to_return.map { |r| r.service_request.name }.uniq.first(3).to_sentence %><%= " …" if to_return.map { |r| r.service_request.name }.uniq.size > 3 %></span>
+    <%= link_to "Return the money →", staff_payment_returns_path, class: "btn go" %>
+  </div>
+<% end %>
 <div class="no-print" style="margin:6px 0 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
   <%= link_to "➕ Create request", staff_new_request_path, class: "btn go" %>
-  <span class="muted small">site visit, installation, technical issue or payment return</span>
-  <%= link_to "My payment returns", staff_payment_returns_path, class: "btn hold" %>
+  <span class="muted small">site visit, installation, technical issue, payment return or items</span>
+  <%= link_to "Payment returns", staff_payment_returns_path, class: "btn hold" %>
 </div>

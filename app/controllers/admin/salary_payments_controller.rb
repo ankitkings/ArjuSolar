@@ -46,6 +46,40 @@ module Admin
       end
     end
 
+    # one click: the salary as worked out from the attendance, no bonus or deduction, paid the way it was paid last time
+    def pay_now
+      load_pay_form
+      return if performed?
+      payment = SalaryPayment.for_summary(@summary, month: @month, admin: current_admin)
+      payment.mode = usual_mode(@member)
+      if payment.save
+        redirect_to admin_payroll_path(month: @month.strftime("%Y-%m")), notice: "Salary of #{@member.name} for #{payment.month_label} is paid: #{helpers.inr(payment.net_amount)} (#{payment.mode_label.downcase}). The record is saved."
+      else
+        redirect_to admin_payroll_path(month: @month.strftime("%Y-%m")), alert: "#{@member.name}: #{payment.errors.full_messages.to_sentence}"
+      end
+    end
+
+    # one click for everybody whose salary of the month is not paid yet
+    def pay_all
+      month = parse_month(params[:month]) || Date.current.beginning_of_month
+      back = admin_payroll_path(month: month.strftime("%Y-%m"))
+      return redirect_to(back, alert: "The salary of a future month cannot be paid yet.") if month > Date.current.beginning_of_month
+      payroll = Payroll.new(month)
+      paid = []
+      problems = []
+      TeamMember.where(active: true).order(:department, :name).each do |member|
+        next if SalaryPayment.exists?(team_member_id: member.id, month: month)
+        summary = payroll.summary(member)
+        next unless summary.earned&.positive?
+        payment = SalaryPayment.for_summary(summary, month: month, admin: current_admin)
+        payment.mode = usual_mode(member)
+        payment.save ? paid << payment : problems << "#{member.name}: #{payment.errors.full_messages.to_sentence}"
+      end
+      message = paid.any? ? "#{paid.size} #{'salary'.pluralize(paid.size)} paid for #{month.strftime('%B %Y')}: #{helpers.inr(paid.sum(&:net_amount))} in total." : "There was no unpaid salary to pay."
+      message += " Not paid: #{problems.to_sentence}." if problems.any?
+      redirect_to back, notice: message
+    end
+
     # undo: the month becomes unpaid again
     def destroy
       payment = SalaryPayment.find(params[:id])
@@ -54,6 +88,11 @@ module Admin
     end
 
     private
+
+    # the way this person was paid the last time (bank transfer the first time)
+    def usual_mode(member)
+      SalaryPayment.where(team_member_id: member.id).order(paid_on: :desc, id: :desc).pick(:mode) || "bank_transfer"
+    end
 
     def load_pay_form
       @member = TeamMember.find(params[:member_id])

@@ -17,6 +17,7 @@
   .bill small.fine{display:block;font-size:.72rem;line-height:1.35;color:#64748b}
   .bill .stamp{position:absolute;right:30px;top:96px;transform:rotate(-9deg);border:4px solid #16a34a;color:#16a34a;font-weight:900;letter-spacing:.12em;font-size:1.5rem;padding:4px 14px;border-radius:10px;opacity:.85}
   .bill .stamp.part{border-color:#f59e0b;color:#d97706;font-size:1.05rem}
+  .bill .bill-block{margin:18px 0 6px;padding:2px 0 0;border-top:2px dashed #cbd5e1}.bill .bill-block h4{margin:10px 0 2px}
   .bill .note{background:#fffbeb;border-left:4px solid #f59e0b;padding:8px 12px;border-radius:8px;font-size:.88rem;margin:10px 0}
   @media print{.no-print,body.admin>aside,.app-bar,.s-header,.s-topbar,.s-footer,.s-float{display:none !important}.bill{box-shadow:none;max-width:none}}
 </style>
@@ -54,14 +55,43 @@
         <tr><td><%= i + 1 %></td><td><%= line.description %></td><td class="r"><%= format("%g", line.quantity.to_f) %> <%= line.unit %></td><td class="r"><%= inr(line.unit_price) %></td><td class="r"><%= inr(line.amount) %></td></tr>
       <% end %>
     </table>
-    <% if bill.returned_changes.any? %>
-      <p style="margin:6px 0 0"><b>Items taken back from the client</b> <span class="muted">(<%= bill.credit_total.positive? ? "their value is taken off the bill above" : "they do not change the amount above" %>)</span></p>
-      <table>
-        <% bill.returned_changes.each do |c| %><tr><td><%= c.catalog_item.name %></td><td class="r"><%= format("%g", c.quantity) %> <%= c.catalog_item.unit %></td><td><%= l c.happened_on, format: "%d %b %Y" %> · <%= c.condition == "damaged" ? "damaged" : "good, back in stock" %></td></tr><% end %>
-      </table>
+    <% if bill.extras? %>
+      <div class="bill-block">
+        <h4>➕ Extra items added later</h4>
+        <table>
+          <tr><th>#</th><th>Extra item</th><th>Added on</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
+          <% bill.extra_changes.each_with_index do |c, i| %>
+            <tr><td><%= i + 1 %></td><td><%= c.catalog_item.name %><% if c.note.present? %><small class="fine"><%= c.note %></small><% end %></td><td><%= l c.happened_on, format: "%d %b %Y" %></td>
+                <td class="r"><%= format("%g", c.quantity.to_f) %> <%= c.catalog_item.unit %></td><td class="r"><%= inr(c.unit_price) %></td><td class="r"><%= inr(c.total) %></td></tr>
+          <% end %>
+          <tr><td colspan="5" class="r"><b>Extra items total</b></td><td class="r"><b><%= inr(bill.extra_total) %></b></td></tr>
+        </table>
+      </div>
     <% end %>
+
+    <% if bill.returns? %>
+      <div class="bill-block">
+        <h4>↩️ Items taken back from the client</h4>
+        <table>
+          <tr><th>#</th><th>Item</th><th>Taken back on</th><th class="r">Qty</th><th>Condition</th><th class="r">Taken off the bill</th></tr>
+          <% bill.returned_changes.each_with_index do |c, i| %>
+            <tr><td><%= i + 1 %></td><td><%= c.catalog_item.name %></td><td><%= l c.happened_on, format: "%d %b %Y" %></td>
+                <td class="r"><%= format("%g", c.quantity.to_f) %> <%= c.catalog_item.unit %></td><td><%= c.condition == "damaged" ? "damaged" : "good" %></td>
+                <td class="r"><%= c.credit_applied.to_d.positive? ? "− #{inr(c.credit_applied)}" : "—" %></td></tr>
+          <% end %>
+          <% if bill.credit_total.positive? %><tr><td colspan="5" class="r"><b>Taken off the bill</b></td><td class="r"><b>− <%= inr(bill.credit_total) %></b></td></tr><% end %>
+        </table>
+      </div>
+    <% end %>
+
     <table class="totals" style="width:60%;margin-left:auto">
-      <tr><td>Items total</td><td class="r"><%= inr(bill.subtotal) %></td></tr>
+      <% if bill.extras? || bill.credit_total.positive? %>
+        <tr><td>Installed items</td><td class="r"><%= inr(bill.installed_total) %></td></tr>
+        <% if bill.extras? %><tr><td>+ Extra items added later</td><td class="r"><%= inr(bill.extra_total) %></td></tr><% end %>
+        <% if bill.credit_total.positive? %><tr><td>− Items taken back</td><td class="r"><%= inr(bill.credit_total) %></td></tr><% end %>
+      <% else %>
+        <tr><td>Items total</td><td class="r"><%= inr(bill.subtotal) %></td></tr>
+      <% end %>
       <% if bill.discount.positive? %><tr><td>Discount</td><td class="r">− <%= inr(bill.discount) %></td></tr><% end %>
       <% unless bill.adjustment.zero? %><tr><td>Adjustment</td><td class="r"><%= bill.adjustment.positive? ? "+" : "−" %> <%= inr(bill.adjustment.abs) %></td></tr><% end %>
       <tr class="grand"><td>Total amount</td><td class="r"><%= inr(bill.total) %></td></tr>

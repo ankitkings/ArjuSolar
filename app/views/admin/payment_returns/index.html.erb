@@ -1,8 +1,8 @@
 <h1>Payment returns</h1>
-<p class="muted">Money to be given back to clients. A team member asks for it, you approve it, and you mark it returned when the money has gone back.</p>
+<p class="muted">Money to be given back to clients. A team member asks for it, you approve or reject it, and after your approval the request goes to the cashier, who gives the money back.</p>
 <p class="tabs">
   <%= link_to "Waiting (#{@counts['requested'].to_i})", admin_payment_returns_path(status: "requested"), class: "tab #{'active' if @status == 'requested'}" %>
-  <%= link_to "To return (#{@counts['approved'].to_i})", admin_payment_returns_path(status: "approved"), class: "tab #{'active' if @status == 'approved'}" %>
+  <%= link_to "With the cashier (#{@counts['approved'].to_i})", admin_payment_returns_path(status: "approved"), class: "tab #{'active' if @status == 'approved'}" %>
   <%= link_to "Returned (#{@counts['returned'].to_i})", admin_payment_returns_path(status: "returned"), class: "tab #{'active' if @status == 'returned'}" %>
   <%= link_to "Rejected (#{@counts['rejected'].to_i})", admin_payment_returns_path(status: "rejected"), class: "tab #{'active' if @status == 'rejected'}" %>
   <%= link_to "All", admin_payment_returns_path, class: "tab #{'active' if @status.nil?}" %>
@@ -19,7 +19,7 @@
       <td><%= r.requester_name %></td>
       <td><%= r.reason %></td>
       <td><span class="badge <%= {'requested'=>'pending','approved'=>'contacted','returned'=>'completed','rejected'=>'cancelled'}[r.status] %>"><%= r.status_label %></span>
-        <% if r.status == "returned" %><br><span class="muted small"><%= l r.returned_on, format: "%d %b %Y" %><%= " · ref #{r.reference}" if r.reference.present? %></span><% end %>
+        <% if r.status == "returned" %><br><span class="muted small"><%= l r.returned_on, format: "%d %b %Y" %><%= " · by #{r.returned_by}" if r.returned_by.present? %><%= " · ref #{r.reference}" if r.reference.present? %></span><% end %>
         <% if r.decision_note.present? %><br><span class="muted small"><%= r.decision_note %></span><% end %></td>
       <td>
         <% if r.status == "requested" %>
@@ -29,10 +29,7 @@
             <%= submit_tag "Reject", class: "btn stop", onclick: "return confirm('Reject this payment return?')" %>
           <% end %>
         <% elsif r.status == "approved" %>
-          <%= form_with url: returned_admin_payment_return_path(r), method: :post, class: "inline-form" do %>
-            <%= hidden_field_tag :back, @status %><%= text_field_tag :reference, nil, placeholder: "Reference (optional)", style: "width:160px" %>
-            <%= submit_tag "✔ Money returned", class: "btn go", onclick: "return confirm('The money was given back to the client?')" %>
-          <% end %>
+          <span class="muted small">⏳ With the cashier,<br>who returns the money</span>
         <% end %>
       </td>
     </tr>

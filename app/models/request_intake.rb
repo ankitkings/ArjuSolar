@@ -108,7 +108,7 @@ class RequestIntake
     request.updates.create!(status: request.status, progress: request.progress, team_member: staff, admin_user: (@creator if admin?),
                             note: "Payment return of #{Rupees.display(amount)} #{admin? ? 'created (approved)' : 'asked for'} by #{name}: #{ret.reason}")
     Result.new(errors: [], service_request: request, payment_return: ret,
-               message: admin? ? "Payment return of #{Rupees.display(amount)} created and approved. Mark it as returned when the money is given back." : "Payment return of #{Rupees.display(amount)} was sent to the admin for approval.")
+               message: admin? ? "Payment return of #{Rupees.display(amount)} created and approved. It goes to the cashier, who returns the money." : "Payment return of #{Rupees.display(amount)} was sent to the admin for approval.")
   end
 
   # the rows of the items table: [[catalog_item, quantity, price, condition], ...]
@@ -147,7 +147,7 @@ class RequestIntake
       message = "#{changes.map(&:to_s).to_sentence} taken back from #{request.name}. #{changes.any? { |c| c.condition == 'good' } ? 'The good items are back in the stock. ' : 'Nothing was added to the stock. '}"
       message += "The client's bill went down by #{Rupees.display(outcome.credit)}. " if outcome.credit.positive?
       message += if outcome.refund
-                   outcome.refund.status == "approved" ? "A payment return of #{Rupees.display(outcome.refund.amount)} was created and approved: mark it returned when the money has gone back." : "A payment return of #{Rupees.display(outcome.refund.amount)} was sent to the admin for approval."
+                   outcome.refund.status == "approved" ? "A payment return of #{Rupees.display(outcome.refund.amount)} was created and approved. It goes to the cashier, who returns the money." : "A payment return of #{Rupees.display(outcome.refund.amount)} was sent to the admin for approval."
                  elsif outcome.credit.positive? then "Nothing has to be paid back, because the client had not paid that much yet."
                  else "There was no bill to lower, so no money is returned."
                  end

@@ -9,6 +9,14 @@
 <h2><%= @month.strftime("%B %Y") %> · <%= @payroll.working_dates.size %> working days</h2>
 <p class="muted small">Salary = monthly salary ÷ working days × payable days. A present day counts 1, a half day 0.5, paid and sick leave 1; unpaid leave and absent days count 0. Weekly offs are paid. For the running month the salary is what has been earned so far.</p>
 
+<% unpaid = @summaries.select { |s| !@payments[s.member.id] && s.earned&.positive? } %>
+<% if unpaid.any? && @month <= Date.current.beginning_of_month %>
+  <div class="panel no-print" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between">
+    <span><b><%= pluralize(unpaid.size, "salary") %></b> of <%= @month.strftime("%B %Y") %> not paid yet: <b><%= inr(unpaid.sum { |s| s.earned.to_d }) %></b></span>
+    <%= button_to "⚡ Pay all of them with one click", admin_pay_all_salaries_path(month: key.(@month)), method: :post, class: "btn go",
+          form: { style: "display:inline", onsubmit: "return confirm(#{"Pay #{unpaid.size} salaries, #{inr(unpaid.sum { |s| s.earned.to_d })} in total, for #{@month.strftime('%B %Y')} now?".to_json})" } %>
+  </div>
+<% end %>
 <% totals = { earned: 0, projected: 0 } %>
 <div class="table-wrap"><table>
   <tr><th>Employee</th><th>Monthly salary</th><th class="right">Present</th><th class="right">Half</th><th class="right">Paid leave</th><th class="right">Unpaid leave</th><th class="right">Absent</th><th class="right">Payable days</th><th class="right">Salary</th><th class="right">If the rest is attended</th><th>Payment</th></tr>
@@ -37,7 +45,9 @@
         <% if pay %>
           <span class="badge approved">Paid <%= l pay.paid_on, format: "%d %b" %></span><br><%= link_to "Salary slip", admin_salary_payment_path(pay) %>
         <% elsif s.earned&.positive? && @month <= Date.current.beginning_of_month %>
-          <%= link_to "Pay salary", admin_pay_salary_path(m.id, month: key.(@month)), class: "btn go" %>
+          <%= button_to "⚡ Pay #{inr(s.earned)}", admin_pay_salary_now_path(m.id, month: key.(@month)), method: :post, class: "btn go",
+                form: { style: "display:inline", onsubmit: "return confirm(#{"Pay #{inr(s.earned)} to #{m.name} for #{@month.strftime('%B %Y')} now?".to_json})" } %>
+          <br><%= link_to "with bonus / deduction", admin_pay_salary_path(m.id, month: key.(@month)), class: "small" %>
         <% else %>—<% end %>
       </td>
     </tr>

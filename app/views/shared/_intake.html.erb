@@ -167,7 +167,7 @@
               <ul id="ik-money" style="list-style:none;margin:0;padding:0"></ul>
               <div id="ik-refund-opts" hidden style="margin-top:12px">
                 <%= hidden_field_tag :give_back, "0", id: nil %>
-                <label class="ik-toggle"><%= check_box_tag :give_back, "1", params[:give_back] != "0" %> <span>Pay the money back to the client<br><small class="muted"><%= actor == "admin" ? "A payment return is created and approved. Mark it returned when the money has gone back." : "A payment return is created. The admin has to approve it." %></small></span></label>
+                <label class="ik-toggle"><%= check_box_tag :give_back, "1", params[:give_back] != "0" %> <span>Pay the money back to the client<br><small class="muted"><%= actor == "admin" ? "A payment return is created and approved. It goes to the cashier, who returns the money." : "A payment return is created. The admin approves or rejects it, then the cashier returns the money." %></small></span></label>
                 <div class="ik-field" style="margin-top:12px"><label>Money goes back by</label><div class="ik-chips"><% PaymentReturn::MODES.each do |k, label| %><label class="ik-chip"><%= radio_button_tag :mode, k, (params[:mode] || "bank_transfer") == k, id: "mode_#{k}" %><span><%= label %></span></label><% end %></div></div>
               </div>
             </div>
@@ -199,7 +199,7 @@
               <div class="ik-field c12"><label>Quick pick</label><div class="ik-quick"><% ["Installation cancelled", "Paid too much", "Cheque or transfer made twice", "Client not satisfied", "Order changed to a smaller system"].each do |t| %><button type="button" class="ik-tag" data-add="<%= t %>" data-into="reason"><%= t %></button><% end %></div></div>
               <div class="ik-field c12" data-field><label for="reason">Reason <i>*</i></label><%= text_area_tag :reason, params[:reason], maxlength: 300, placeholder: "Explain why the money is returned …" %><span class="ik-hint"><span>At least 5 characters</span><span data-count-for="reason">0 / 300</span></span><small class="ik-msg"></small></div>
             </div>
-            <p class="muted small" style="margin:10px 0 0"><%= actor == "admin" ? "As the admin, this is approved at once. Mark it as returned on the Payment returns page when the money has gone back." : "The admin has to approve it before the money is returned." %></p>
+            <p class="muted small" style="margin:10px 0 0"><%= actor == "admin" ? "As the admin, this is approved at once and goes to the cashier, who returns the money." : "The admin approves or rejects it. After the approval the cashier returns the money." %></p>
           </div>
         <% end %>
       </div>
