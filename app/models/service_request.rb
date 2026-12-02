@@ -10,6 +10,7 @@ class ServiceRequest < ApplicationRecord
   }.freeze
 
   belongs_to :team_member, optional: true
+  has_many :site_item_changes, dependent: :destroy
   belongs_to :customer, optional: true   # the registered client who sent it (client portal)
   has_many :updates, -> { order(created_at: :desc) }, class_name: "RequestUpdate", dependent: :destroy
   has_many :quotes, -> { order(:created_at, :id) }, dependent: :destroy

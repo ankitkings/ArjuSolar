@@ -26,6 +26,15 @@ module Admin
       end
     end
 
+    # everything about one client: the jobs, what was billed and paid, items added or taken back, money returned
+    def show
+      @customer = Customer.find(params[:id])
+      @requests = @customer.service_requests.includes(:payment, :installation).order(created_at: :desc).to_a
+      ids = @requests.map(&:id)
+      @changes = SiteItemChange.where(service_request_id: ids).includes(:catalog_item, :service_request).order(created_at: :desc).to_a
+      @returns = PaymentReturn.joins(:payment).where(payments: { service_request_id: ids }).includes(payment: :service_request).order(created_at: :desc).to_a
+    end
+
     def edit
       @customer = Customer.find(params[:id])
     end

@@ -1,0 +1,24 @@
+<h1>Site items</h1>
+<p class="muted">Extra items fitted at a client's site after the installation (they left the stock and went on the client's bill), and items taken back (they went back into the stock). Each one is kept on the client's account.</p>
+<p class="tabs">
+  <%= link_to "All", admin_site_items_path, class: "tab #{'active' if @kind.nil?}" %>
+  <%= link_to "Extra items added (#{@counts['added'].to_i})", admin_site_items_path(kind: "added"), class: "tab #{'active' if @kind == 'added'}" %>
+  <%= link_to "Items returned (#{@counts['returned'].to_i})", admin_site_items_path(kind: "returned"), class: "tab #{'active' if @kind == 'returned'}" %>
+  <%= link_to "🧰 Add extra items", admin_new_request_path(type: "extra_items"), class: "tab" %>
+  <%= link_to "↩️ Record a return", admin_new_request_path(type: "item_return"), class: "tab" %>
+</p>
+<div class="stats"><div class="stat"><b><%= inr(@added_total) %></b><span>Billed for extra items so far</span></div></div>
+<div class="table-wrap"><table>
+  <tr><th>Date</th><th>Client</th><th>What</th><th>Item</th><th class="right">On the bill</th><th>By</th></tr>
+  <% @changes.each do |c| %>
+    <% req = c.service_request %>
+    <tr>
+      <td><%= l c.happened_on, format: "%d %b %Y" %></td>
+      <td><%= req.customer ? link_to(req.name, admin_customer_path(req.customer)) : link_to(req.name, admin_service_request_path(req)) %><br><span class="muted small">#<%= req.id %> · <%= req.phone %></span></td>
+      <td><span class="badge <%= c.kind == 'added' ? 'contacted' : 'completed' %>"><%= c.kind_label %></span><%= " · damaged" if c.condition == "damaged" %></td>
+      <td><%= c %><%= "<br><span class='muted small'>#{h c.note}</span>".html_safe if c.note.present? %></td>
+      <td class="right"><%= c.kind == "added" ? inr(c.total) : (c.credit_applied.positive? ? "− #{inr(c.credit_applied)}" : "—") %></td><td><%= c.creator_name %></td>
+    </tr>
+  <% end %>
+  <% if @changes.empty? %><tr><td colspan="6" class="muted">Nothing yet.</td></tr><% end %>
+</table></div>

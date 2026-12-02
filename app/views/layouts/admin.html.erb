@@ -32,6 +32,7 @@
     <%= link_to admin_payment_returns_path(status: ("requested" if waiting_returns.positive?)) do %>Payment returns<% if waiting_returns.positive? %><span class="nav-badge"><%= waiting_returns %></span><% end %><% end %>
     <%= link_to "🔒 Payment setup", admin_payment_settings_path %>
     <%= link_to admin_maintenance_visits_path do %>Maintenance<%= module_badge("maintenance") %><% end %>
+    <%= link_to "Site items", admin_site_items_path %>
     <%= link_to admin_solar_packages_path do %>Systems<%= module_badge("systems") %><% end %>
     <%= link_to "System types", admin_system_types_path %>
     <%= link_to "Build a system", admin_new_package_builder_path %>

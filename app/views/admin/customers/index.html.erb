@@ -65,7 +65,7 @@
       <td><%= c.last_login_at ? l(c.last_login_at, format: "%d %b %Y") : "—" %></td>
       <td class="right"><%= @request_counts[c.id].to_i %></td>
       <td>
-        <%= link_to "Edit", edit_admin_customer_path(c) %>
+        <%= link_to "Account", admin_customer_path(c) %> · <%= link_to "Edit", edit_admin_customer_path(c) %>
         <%= button_to (c.password_set? ? "E-mail reset link" : "E-mail set-password link"), resend_admin_customer_path(c), method: :post, class: "btn hold" %>
         <%= button_to "Remove", admin_customer_path(c), method: :delete, class: "btn stop", form: { onsubmit: "return confirm('Remove the profile of #{j c.name}? Their requests stay in the system.')" } %>
       </td>
