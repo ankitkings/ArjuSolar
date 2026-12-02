@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_01_37_000000) do
+ActiveRecord::Schema[7.1].define(version: 2026_01_38_000000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -270,6 +270,9 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_37_000000) do
     t.datetime "locked_until"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "owner_email"
+    t.string "reset_digest"
+    t.datetime "reset_sent_at"
   end
 
   create_table "package_items", force: :cascade do |t|
@@ -299,6 +302,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_37_000000) do
     t.string "reference"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "returned_by"
     t.index ["payment_id"], name: "index_payment_returns_on_payment_id"
     t.index ["status"], name: "index_payment_returns_on_status"
   end

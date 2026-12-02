@@ -21,8 +21,8 @@ class Bill
   def balance = [total - paid, 0].max
   def waiting_cheques = receipts.select(&:waiting_for_bank?)
 
-  # the installed items
-  def lines = (@lines ||= base_lines + extra_lines + credit_lines)
+  # the installed items (as in the quotation). Items fitted later and items taken back are separate blocks below them.
+  def lines = (@lines ||= base_lines)
 
   # items fitted later: they are part of the bill
   def extra_lines
@@ -40,6 +40,10 @@ class Bill
   end
 
   def credit_total = returned_changes.sum { |c| c.credit_applied.to_d }
+  def installed_total = lines.sum(&:amount)
+  def extra_total = extra_lines.sum(&:amount)
+  def extras? = extra_changes.any?
+  def returns? = returned_changes.any?
 
   def extra_changes = (@extra_changes ||= SiteItemChange.added.where(service_request_id: service_request.id).includes(:catalog_item).order(:id).to_a)
   def returned_changes = (@returned_changes ||= SiteItemChange.returned.where(service_request_id: service_request.id).includes(:catalog_item).order(:id).to_a)
@@ -58,7 +62,7 @@ class Bill
       end
   end
 
-  def subtotal = lines.sum(&:amount)
+  def subtotal = installed_total + extra_total - credit_total
   def discount = quote ? quote.discount.to_d : 0
   def adjustment = total - (subtotal - discount)   # the admin changed the amount after the quotation
 

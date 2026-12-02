@@ -1,5 +1,5 @@
 module Admin
-  # Admin > Payment returns: approve the money to be given back to a client, and mark it returned
+  # Admin > Payment returns: the admin approves or rejects. After the approval the cashier returns the money (Staff > Payment returns).
   class PaymentReturnsController < BaseController
     def index
       @status = params[:status].presence_in(PaymentReturn::STATUSES.keys)
@@ -11,14 +11,6 @@ module Admin
 
     def approve = act { |ret| ret.approve!(by: admin_name); "Approved." }
     def reject = act { |ret| ret.reject!(by: admin_name, note: params[:note]); "Rejected." }
-
-    def returned
-      act do |ret|
-        on = (Date.iso8601(params[:returned_on].to_s) rescue nil) || Date.current
-        ret.mark_returned!(by: admin_name, reference: params[:reference], on: [on, Date.current].min)
-        "Marked as returned to the client."
-      end
-    end
 
     private
 

@@ -37,9 +37,12 @@ module Admin
 
       # ---- the team today ----
       @holiday_today = Holiday.on(Date.current)
+      @orders_to_receive = StockOrder.open_orders.includes(:catalog_item).order(:ordered_on, :id).to_a
+      @cheques_waiting = Receipt.waiting_for_bank.count
       @team_today = TeamMember.where(active: true).order(:name).to_a
       @records_today = Attendance.where(date: Date.current).index_by(&:team_member_id)
       @leaves_today = LeaveRequest.approved.where("from_date <= ? AND to_date >= ?", Date.current, Date.current).index_by(&:team_member_id)
+      @tasks_today = TeamTasksToday.new(@team_today).rows   # what each employee has to do today
     end
   end
 end

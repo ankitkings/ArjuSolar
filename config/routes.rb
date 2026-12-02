@@ -41,6 +41,7 @@ Rails.application.routes.draw do
     get "requests/lookup", to: "requests#lookup", as: :lookup_request
     post "requests", to: "requests#create", as: :requests
     get "payment_returns", to: "payment_returns#index"
+    post "payment_returns/:id/returned", to: "payment_returns#returned", as: :returned_payment_return
     get "attendance", to: "attendance#show"
     post "attendance/check_in", to: "attendance#check_in", as: :attendance_check_in
     post "attendance/check_out", to: "attendance#check_out", as: :attendance_check_out
@@ -96,6 +97,7 @@ Rails.application.routes.draw do
     resource :website, only: %i[show update], controller: "website"
     resource :subsidy_switch, only: %i[show update], controller: "subsidy_switch"
     resource :system_types, only: %i[show update], controller: "system_types"
+    get "team/:id/completed", to: "team_completed#show", as: :team_completed
     get "site_items", to: "site_items#index", as: :site_items
     get "new_request", to: "new_requests#new", as: :new_request
     get "new_request/lookup", to: "new_requests#lookup", as: :lookup_new_request
@@ -110,6 +112,9 @@ Rails.application.routes.draw do
     get "owner/unlock", to: "owner_unlock#new", as: :owner_unlock
     post "owner/unlock", to: "owner_unlock#create"
     delete "owner/lock", to: "owner_unlock#destroy", as: :owner_lock
+    post "owner/reset", to: "owner_unlock#reset_request", as: :owner_reset_request
+    get "owner/reset/:token", to: "owner_unlock#reset_form", as: :owner_reset
+    patch "owner/reset/:token", to: "owner_unlock#reset_update"
     get "owner/password", to: "owner_unlock#password", as: :owner_password
     patch "owner/password", to: "owner_unlock#update_password"
     get "earnings", to: "earnings#show", as: :earnings
@@ -147,6 +152,8 @@ Rails.application.routes.draw do
     patch "payroll/:member_id/salary", to: "payroll#salary", as: :payroll_salary
     get "payroll/:member_id/pay", to: "salary_payments#new", as: :pay_salary
     post "payroll/:member_id/pay", to: "salary_payments#create"
+    post "payroll/:member_id/pay_now", to: "salary_payments#pay_now", as: :pay_salary_now
+    post "payroll/pay_all", to: "salary_payments#pay_all", as: :pay_all_salaries
     resources :salary_payments, only: %i[index show destroy]
     resources :chats, only: %i[index show new create] do
       member do

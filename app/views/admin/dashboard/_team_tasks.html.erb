@@ -1,0 +1,52 @@
+<%# locals: rows, records, leaves, holiday %>
+<style>
+  .tt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .tt-card{border:1.5px solid #e2e8f0;border-radius:16px;padding:14px 16px;background:#fff}
+  .tt-card.tt-leave,.tt-card.tt-absent{background:#fff7ed;border-color:#fed7aa}.tt-card.tt-off{background:#f8fafc}
+  .tt-head{display:flex;align-items:center;gap:10px}.tt-head b{display:block}.tt-head small{color:#64748b}
+  .tt-av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#3b82f6,#1d4ed8);color:#fff;font-weight:800;font-size:.85rem;flex:none}
+  .tt-chip{margin-left:auto;font-size:.72rem;font-weight:800;padding:3px 9px;border-radius:99px;background:#e2e8f0;color:#334155;white-space:nowrap}
+  .tt-chip.present,.tt-chip.half_day{background:#dcfce7;color:#166534}.tt-chip.leave,.tt-chip.absent{background:#ffedd5;color:#9a3412}
+  .tt-counts{margin:10px 0 6px;font-size:.88rem;color:#475569}.tt-counts b{color:#0f172a;font-size:1.05rem}
+  .tt-list{list-style:none;margin:0;padding:0}.tt-list li{display:flex;gap:9px;align-items:flex-start;padding:7px 0;border-top:1px dashed #e2e8f0}
+  .tt-list a{text-decoration:none;color:inherit;display:flex;gap:9px;width:100%}.tt-list a:hover b{color:#1d4ed8}
+  .tt-list small{display:block;color:#64748b}.tt-list .hot b{color:#1d4ed8}.tt-list .late b{color:#dc2626}
+  .tt-more{margin:6px 0 0;font-size:.82rem}
+</style>
+<div class="db-card" id="team-tasks">
+  <h2 class="db-title">📋 Today's tasks of each employee</h2>
+  <p class="muted small" style="margin:-4px 0 12px">What each team member has to do today: installations booked for today, servicing visits that are due, and every request that waits for them.</p>
+  <% if rows.empty? %>
+    <div class="db-empty">No team members yet.</div>
+  <% else %>
+    <div class="tt-grid">
+      <% rows.each do |row| %>
+        <% m = row.member; rec = records[m.id]; leave = leaves[m.id] %>
+        <% state, label = rec ? [rec.status, rec.status_label] : (leave ? ["leave", "On leave"] : (holiday ? ["off", "Holiday"] : ["none", "Not marked yet"])) %>
+        <div class="tt-card tt-<%= state %>">
+          <div class="tt-head">
+            <span class="tt-av"><%= m.name.split.map { |w| w[0] }.first(2).join.upcase %></span>
+            <span><b><%= m.name %></b><small><%= m.department_label %></small></span>
+            <span class="tt-chip <%= state %>"><%= label %></span>
+          </div>
+          <div class="tt-counts"><b><%= row.total %></b> <%= row.total == 1 ? "task" : "tasks" %> to do · <b><%= row.done_today %></b> done today</div>
+          <% if row.tasks.any? %>
+            <ul class="tt-list">
+              <% row.tasks.each do |t| %>
+                <li class="<%= t.tone %>">
+                  <%= link_to (t.record.is_a?(ServiceRequest) ? admin_service_request_path(t.record) : admin_maintenance_visits_path) do %>
+                    <span><%= t.icon %></span><span><b><%= t.title %></b><small><%= t.detail %></small></span>
+                  <% end %>
+                </li>
+              <% end %>
+            </ul>
+            <% if row.total > row.tasks.size %><p class="tt-more"><%= link_to "+ #{row.total - row.tasks.size} more →", admin_service_requests_path(q: m.name) %></p><% end %>
+          <% else %>
+            <p class="muted small" style="margin:8px 0 0">No task today.</p>
+          <% end %>
+          <p class="tt-more"><%= link_to "Completed tasks →", admin_team_completed_path(m) %></p>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

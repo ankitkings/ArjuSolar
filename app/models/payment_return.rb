@@ -1,10 +1,11 @@
 # Money given back to a client. Anyone can ask for it; the admin approves it and marks it returned.
 class PaymentReturn < ApplicationRecord
-  STATUSES = { "requested" => "Waiting for approval", "approved" => "Approved: to be returned", "rejected" => "Rejected", "returned" => "Returned to the client" }.freeze
+  STATUSES = { "requested" => "Waiting for approval", "approved" => "Approved: the cashier returns the money", "rejected" => "Rejected", "returned" => "Returned to the client" }.freeze
   MODES = { "cash" => "Cash", "bank_transfer" => "Bank transfer", "upi" => "UPI", "cheque" => "Cheque" }.freeze
 
   belongs_to :payment
-  scope :waiting, -> { where(status: "requested") }
+  scope :waiting, -> { where(status: "requested") }          # waits for the admin
+  scope :with_cashier, -> { where(status: "approved") }      # approved: the cashier gives the money back
 
   before_validation { self.reason = reason.to_s.strip }
 
@@ -26,7 +27,7 @@ class PaymentReturn < ApplicationRecord
   def approve!(by:)
     raise ArgumentError, "Only a waiting request can be approved." unless status == "requested"
     update!(status: "approved", decided_by: by, decided_at: Time.current)
-    note!("Payment return of #{Rupees.display(amount)} approved by #{by}. It is returned by #{mode_label.downcase}.")
+    note!("Payment return of #{Rupees.display(amount)} approved by #{by}. It goes to the cashier, who returns the money (#{mode_label.downcase}).")
   end
 
   def reject!(by:, note: nil)
@@ -35,12 +36,13 @@ class PaymentReturn < ApplicationRecord
     note!("Payment return of #{Rupees.display(amount)} rejected by #{by}#{" (#{decision_note})" if decision_note}.")
   end
 
-  def mark_returned!(by:, reference: nil, on: Date.current)
-    raise ArgumentError, "Only an approved return can be marked as returned." unless status == "approved"
+  # done by the cashier, after the admin approved it
+  def mark_returned!(by:, reference: nil, on: Date.current, mode: nil)
+    raise ArgumentError, "Only an approved payment return can be marked as returned." unless status == "approved"
     transaction do
-      update!(status: "returned", returned_on: on, reference: reference.to_s.strip.first(100).presence)
+      update!(status: "returned", returned_on: on, returned_by: by, reference: reference.to_s.strip.first(100).presence, mode: mode.presence_in(MODES.keys) || self.mode)
       Wallet.charge_return!(self)
-      note!("#{Rupees.display(amount)} was returned to the client (#{mode_label.downcase}#{", ref #{self.reference}" if self.reference}). Recorded by #{by}.")
+      note!("#{Rupees.display(amount)} was returned to the client (#{mode_label.downcase}#{", ref #{self.reference}" if self.reference}) by the cashier, #{by}.")
     end
   end
 

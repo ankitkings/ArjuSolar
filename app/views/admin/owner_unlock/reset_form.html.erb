@@ -1,0 +1,10 @@
+<h1>🔒 Choose a new owner password</h1>
+<div class="panel" style="max-width:520px">
+  <p>This password opens the money pages: earnings, wallet, payroll, salary records, payment setup and margins.</p>
+  <% if @error %><div class="flash alert"><%= @error %></div><% end %>
+  <%= form_with url: admin_owner_reset_path(params[:token]), method: :patch, class: "form" do %>
+    <%= label_tag :password, "New owner password (at least 8 characters)" %><%= password_field_tag :password, nil, required: true, minlength: 8, autofocus: true, autocomplete: "new-password" %>
+    <%= label_tag :password_confirmation, "Type it again" %><%= password_field_tag :password_confirmation, nil, required: true, autocomplete: "new-password" %>
+    <%= submit_tag "Set the new password and open", class: "btn go" %>
+  <% end %>
+</div>

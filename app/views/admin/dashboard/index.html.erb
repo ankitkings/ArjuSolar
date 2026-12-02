@@ -32,6 +32,8 @@
     background:radial-gradient(circle,#fff7c2 0%,#fbbf24 28%,rgba(245,158,11,.35) 52%,rgba(245,158,11,0) 70%)}
   .db-hero>*{position:relative;z-index:1}
   .db-hero h1{margin:0;font-size:1.8rem;letter-spacing:-.02em}
+  /* the colour of "Good evening, Admin" only: change this one value to use another colour */
+  body.admin .db-hero h1.db-greeting{color:#ffd166;text-shadow:0 2px 14px rgba(0,0,0,.25)}
   .db-hero p{margin:4px 0 0;color:#cbd5e1}
   .db-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
   .db-pill{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:99px;font-weight:700;font-size:.9rem;color:#0f172a;background:#fbbf24}
@@ -106,7 +108,7 @@
 
   <%# ================= hero ================= %>
   <div class="db-hero">
-    <h1><%= greeting %>, <%= who.presence || "Admin" %> 👋</h1>
+    <h1 class="db-greeting"><%= greeting %>, <%= who.presence || "Admin" %> 👋</h1>
     <p><%= l Date.current, format: "%A, %d %B %Y" %> · here is how Arju Solars is doing right now.</p>
     <div class="db-hero-actions">
       <%= link_to "🔔 My tasks#{" (#{new_task_count} new)" if new_task_count.positive?}", admin_my_tasks_path, class: "db-pill" %>
@@ -173,13 +175,13 @@
     <%= link_to admin_maintenance_visits_path, class: "db-tile #{@maintenance_due.positive? ? 'warn' : 'ok'}" do %>
       <span class="e">🛠️</span><div><span class="n"><%= @maintenance_due %></span><small>Maintenance due (7 days)</small></div>
     <% end %>
-    <% if @cheques_waiting&.positive? %>
+    <% if @cheques_waiting.positive? %>
       <%= link_to admin_payments_path, class: "db-tile warn" do %><span class="e">🧾</span><div><span class="n"><%= @cheques_waiting %></span><small>Cheques waiting for the bank</small></div><% end %>
     <% end %>
   </div>
 
   <%# ================= parts you ordered and are waiting for (only shown when something is on order) ================= %>
-  <% if @orders_to_receive&.any? %>
+  <% if @orders_to_receive.any? %>
     <div class="db-card" id="parts-to-receive">
       <h2 class="db-title">📦 Parts to receive</h2>
       <p class="db-sub"><%= pluralize(@orders_to_receive.size, "order") %> on the way, <%= inr(@orders_to_receive.sum { |o| (o.unit_cost || o.catalog_item.cost_price) * o.quantity }) %> at the actual prices. Press “Received” when the parts arrive, so they are added to the stock.</p>
@@ -377,6 +379,8 @@
       </div>
     <% end %>
   </div>
+
+  <%= render "admin/dashboard/team_tasks", rows: @tasks_today, records: @records_today, leaves: @leaves_today, holiday: @holiday_today %>
 
   <%# ================= latest requests ================= %>
   <div class="db-card">
