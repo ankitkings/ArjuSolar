@@ -12,6 +12,16 @@ module Admin
     def approve = act { |ret| ret.approve!(by: admin_name); "Approved." }
     def reject = act { |ret| ret.reject!(by: admin_name, note: params[:note]); "Rejected." }
 
+    # who gives the money back
+    def assign
+      act do |ret|
+        member = TeamMember.find_by(id: params[:assignee_id], active: true)
+        raise ArgumentError, "Choose a cashier." unless member
+        ret.assign!(member, by: admin_name)
+        "#{member.name} will return the money."
+      end
+    end
+
     private
 
     def act

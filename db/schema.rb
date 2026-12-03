@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_01_38_000000) do
+ActiveRecord::Schema[7.1].define(version: 2026_01_39_000000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -303,6 +303,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_38_000000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "returned_by"
+    t.bigint "assignee_id"
+    t.bigint "work_order_id"
     t.index ["payment_id"], name: "index_payment_returns_on_payment_id"
     t.index ["status"], name: "index_payment_returns_on_status"
   end
@@ -673,6 +675,51 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_38_000000) do
     t.datetime "updated_at", null: false
   end
 
+  create_table "work_order_events", force: :cascade do |t|
+    t.integer "work_order_id", null: false
+    t.string "text", null: false
+    t.string "actor"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["work_order_id"], name: "index_work_order_events_on_work_order_id"
+  end
+
+  create_table "work_order_items", force: :cascade do |t|
+    t.integer "work_order_id", null: false
+    t.integer "catalog_item_id", null: false
+    t.decimal "quantity", precision: 10, scale: 2, null: false
+    t.decimal "unit_price", precision: 10, scale: 2
+    t.string "condition"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["catalog_item_id"], name: "index_work_order_items_on_catalog_item_id"
+    t.index ["work_order_id"], name: "index_work_order_items_on_work_order_id"
+  end
+
+  create_table "work_orders", force: :cascade do |t|
+    t.string "kind", null: false
+    t.integer "service_request_id", null: false
+    t.bigint "assignee_id", null: false
+    t.string "status", default: "assigned", null: false
+    t.string "creator_name"
+    t.string "creator_kind"
+    t.bigint "creator_id"
+    t.string "note"
+    t.boolean "give_back", default: true, null: false
+    t.string "refund_mode"
+    t.datetime "collected_at"
+    t.string "collected_by"
+    t.datetime "done_at"
+    t.string "done_by"
+    t.datetime "cancelled_at"
+    t.string "result"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["assignee_id"], name: "index_work_orders_on_assignee_id"
+    t.index ["service_request_id"], name: "index_work_orders_on_service_request_id"
+    t.index ["status"], name: "index_work_orders_on_status"
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "attendances", "team_members", on_delete: :cascade
@@ -712,4 +759,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_38_000000) do
   add_foreign_key "stock_reservations", "catalog_items"
   add_foreign_key "stock_reservations", "service_requests"
   add_foreign_key "subsidy_applications", "service_requests"
+  add_foreign_key "work_order_events", "work_orders"
+  add_foreign_key "work_order_items", "catalog_items"
+  add_foreign_key "work_order_items", "work_orders"
+  add_foreign_key "work_orders", "service_requests"
 end

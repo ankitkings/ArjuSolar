@@ -172,8 +172,9 @@
               </div>
             </div>
           <% end %>
+          <%= render "shared/intake_assign", number: (extra ? 3 : 4) %>
           <div class="ik-card">
-            <h3><span class="n"><%= extra ? 3 : 4 %></span> A note</h3>
+            <h3><span class="n"><%= extra ? 4 : 5 %></span> A note</h3>
             <div class="ik-field c12"><label for="note">Note (optional)</label><%= text_area_tag :note, params[:note], maxlength: 300, placeholder: "Why was it needed? Where was it fitted? …" %></div>
           </div>
 
@@ -201,6 +202,7 @@
             </div>
             <p class="muted small" style="margin:10px 0 0"><%= actor == "admin" ? "As the admin, this is approved at once and goes to the cashier, who returns the money." : "The admin approves or rejects it. After the approval the cashier returns the money." %></p>
           </div>
+          <%= render "shared/intake_assign", number: 4 %>
         <% end %>
       </div>
 
@@ -291,8 +293,9 @@
         rule("amount", function (v) { var n = parseFloat(v), max = parseFloat(el("amount").max || "0"); return n > 0 && (!max || n <= max + 0.001); }, "Enter an amount that is not more than can be returned.");
         rule("reason", function (v) { return v.trim().length >= 5; }, "Write the reason (at least 5 characters).");
       }
+      if (el("assignee_id")) rule("assignee_id", function (v) { return !!v; }, "Choose who does this task.");
       var labels = { service_request_name: "Name", service_request_phone: "Mobile number", service_request_email: "E-mail", service_request_address: "Address",
-                     request_id: "Installed system", details: "Description", payment_id: "Client's payment", amount: "Amount", reason: "Reason", items_ok: "Items" };
+                     request_id: "Installed system", details: "Description", payment_id: "Client's payment", amount: "Amount", reason: "Reason", items_ok: "Items", assignee_id: "Who does it" };
 
       function check(showErrors) {
         var first = null, missing = [], passed = 0;
@@ -336,6 +339,7 @@
           if (parseFloat(val("amount")) > 0) add("Return", inr(parseFloat(val("amount")))); add("By", { cash: "Cash", bank_transfer: "Bank transfer", upi: "UPI", cheque: "Cheque" }[checked("mode")]);
           add("Reason", val("reason").trim().slice(0, 80));
         }
+        var who = el("assignee_id"); if (who && who.value) add("Given to", who.options[who.selectedIndex].text.replace("★ ", "").split(" — ")[0]);
         var list = el("ik-summary"); list.innerHTML = "";
         lines.forEach(function (l) { var li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("b"); a.textContent = l[0]; b.textContent = l[1]; li.appendChild(a); li.appendChild(b); list.appendChild(li); });
       }

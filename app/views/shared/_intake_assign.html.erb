@@ -1,0 +1,13 @@
+<%# locals: number -- who is given the task %>
+<% usual, others = @assign.partition(&:usual) %>
+<% chosen = params[:assignee_id].presence || @assign.find(&:suggested)&.member&.id %>
+<% pair = ->(o) { ["#{'★ ' if o.suggested}#{o.label}", o.member.id] } %>
+<div class="ik-card">
+  <h3><span class="n"><%= number %></span> Who does it?</h3>
+  <p class="sub">The task goes to this person's dashboard and he sees what is needed. ★ is the person with the fewest tasks who is present today. Usually <%= AssigneeOptions::HINT[@type] %> do this.</p>
+  <div class="ik-grid"><div class="ik-field c12" data-field>
+    <label for="assignee_id">Give the task to <i>*</i></label>
+    <%= select_tag :assignee_id, grouped_options_for_select([["Usual for this task", usual.map(&pair)], ["Other team members", others.map(&pair)]].reject { |_, list| list.empty? }, chosen.to_s), include_blank: "Choose …" %>
+    <small class="ik-msg"></small>
+  </div></div>
+</div>

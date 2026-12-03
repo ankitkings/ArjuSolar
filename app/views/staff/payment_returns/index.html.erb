@@ -8,13 +8,14 @@
     <div class="panel muted">Nothing to give back at the moment.</div>
   <% else %>
     <div class="table-wrap"><table>
-      <tr><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Approved</th><th>Give it back</th></tr>
+      <tr><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Given to</th><th>Approved</th><th>Give it back</th></tr>
       <% @to_pay.each do |r| %>
         <% req = r.service_request %>
         <tr>
           <td><b><%= req.name %></b><br><span class="muted small"><%= req.phone %> · request #<%= req.id %></span></td>
           <td class="right"><b><%= inr(r.amount) %></b></td>
           <td><%= r.reason %></td>
+          <td><%= r.assignee ? (r.assignee_id == current_staff.id ? "👉 You" : r.assignee.name) : "any cashier" %></td>
           <td><span class="small"><%= r.decided_by %><br><%= l r.decided_at, format: "%d %b, %I:%M %p" if r.decided_at %></span></td>
           <td>
             <%= form_with url: staff_returned_payment_return_path(r), method: :post, class: "inline-form" do %>
@@ -50,12 +51,12 @@
 
 <h2><%= @cashier ? "The ones I asked for" : "My payment returns" %></h2>
 <div class="table-wrap"><table>
-  <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>Reason</th><th>Where it is</th></tr>
+  <tr><th>Asked</th><th>Client</th><th class="right">Amount</th><th>Reason</th><th style="min-width:230px">Where it is</th></tr>
   <% @mine.each do |r| %>
     <tr>
       <td><%= l r.created_at, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td>
       <td class="right"><%= inr(r.amount) %></td><td><%= r.reason %></td>
-      <td><%= r.status_label %><%= " – #{r.decision_note}" if r.decision_note.present? %><%= " (#{l r.returned_on, format: '%d %b'}, by #{r.returned_by})" if r.status == "returned" && r.returned_on %></td>
+      <td><%= render "shared/flow_tracker", tracker: FlowTracker.for(r), compact: true %></td>
     </tr>
   <% end %>
   <% if @mine.empty? %><tr><td colspan="5" class="muted">You have not asked for a payment return.</td></tr><% end %>
