@@ -34,7 +34,7 @@
             <ul class="tt-list">
               <% row.tasks.each do |t| %>
                 <li class="<%= t.tone %>">
-                  <%= link_to (t.record.is_a?(ServiceRequest) ? admin_service_request_path(t.record) : admin_maintenance_visits_path) do %>
+                  <%= link_to (case t.record when ServiceRequest then admin_service_request_path(t.record) when WorkOrder then admin_work_order_path(t.record) when PaymentReturn then admin_payment_returns_path(status: "approved") else admin_maintenance_visits_path end) do %>
                     <span><%= t.icon %></span><span><b><%= t.title %></b><small><%= t.detail %></small></span>
                   <% end %>
                 </li>

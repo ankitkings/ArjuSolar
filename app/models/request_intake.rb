@@ -16,7 +16,7 @@ class RequestIntake
     "item_return" => "Items taken back from a client. They go back into the stock and are kept on the client's account."
   }.freeze
 
-  Result = Struct.new(:errors, :message, :service_request, :payment_return, :mine, keyword_init: true) do
+  Result = Struct.new(:errors, :message, :service_request, :payment_return, :work_order, :mine, keyword_init: true) do
     def ok? = errors.blank?
   end
 
@@ -99,7 +99,8 @@ class RequestIntake
     errors << "Enter the amount to return." unless amount.positive?
     return Result.new(errors: errors) if errors.any?
 
-    ret = PaymentReturn.new(payment: payment, amount: amount, reason: params[:reason], mode: params[:mode].presence_in(PaymentReturn::MODES.keys) || "bank_transfer",
+    cashier = TeamMember.find_by(id: params[:assignee_id], department: "cashier", active: true) || TeamMember.find_by(id: AssigneeOptions.suggested_id("payment_return"), department: "cashier")
+    ret = PaymentReturn.new(assignee: cashier, payment: payment, amount: amount, reason: params[:reason], mode: params[:mode].presence_in(PaymentReturn::MODES.keys) || "bank_transfer",
                             status: admin? ? "approved" : "requested", requester_name: name, requester_kind: (admin? ? "admin" : "staff"), requester_id: @creator.id,
                             decided_by: (name if admin?), decided_at: (Time.current if admin?))
     return Result.new(errors: ret.errors.full_messages) unless ret.save
@@ -108,7 +109,7 @@ class RequestIntake
     request.updates.create!(status: request.status, progress: request.progress, team_member: staff, admin_user: (@creator if admin?),
                             note: "Payment return of #{Rupees.display(amount)} #{admin? ? 'created (approved)' : 'asked for'} by #{name}: #{ret.reason}")
     Result.new(errors: [], service_request: request, payment_return: ret,
-               message: admin? ? "Payment return of #{Rupees.display(amount)} created and approved. It goes to the cashier, who returns the money." : "Payment return of #{Rupees.display(amount)} was sent to the admin for approval.")
+               message: admin? ? "Payment return of #{Rupees.display(amount)} created and approved. #{cashier ? "#{cashier.name} (cashier)" : 'The cashier'} returns the money." : "Payment return of #{Rupees.display(amount)} was sent to the admin for approval. After the approval #{cashier ? "#{cashier.name} (cashier)" : 'the cashier'} returns the money.")
   end
 
   # the rows of the items table: [[catalog_item, quantity, price, condition], ...]
@@ -125,35 +126,29 @@ class RequestIntake
     end
   end
 
+  # extra items and returned items are tasks: they have a person who does them, the items they need, and steps up to the end
   def site_items(type, params)
     request = ServiceRequest.joins(:installation).find_by(id: params[:request_id])
     rows = item_rows(params)
+    assignee = TeamMember.find_by(id: params[:assignee_id], active: true)
     errors = []
     errors << "Choose the client's installed system." unless request
     errors << "Add at least one item with a quantity." if rows.empty?
     errors << "A price cannot be negative." if rows.any? { |_, _, price, _| price&.negative? }
+    errors << "Choose who does this task." unless assignee
+    errors << "This client has no bill amount yet, so extra items cannot be added to it. Add them to the quotation instead." if type == "extra_items" && request && !request.payment&.amount_due
     return Result.new(errors: errors) if errors.any?
 
-    if type == "extra_items"
-      changes = SiteItemChange.add_items!(request: request, rows: rows.map { |item, qty, price, _| [item, qty, price || item.unit_price] }, by: name, note: params[:note])
-      total = changes.sum(&:total)
-      Result.new(errors: [], service_request: request, message: "#{changes.map(&:to_s).to_sentence} fitted at #{request.name}'s site. #{Rupees.display(total)} was added to the client's bill and the parts left the stock.")
-    else
-      mode = params[:mode].to_s.presence_in(PaymentReturn::MODES.keys) || "bank_transfer"
-      outcome = SiteItemChange.return_items!(request: request, rows: rows.map { |item, qty, price, condition| [item, qty, price || SiteItemChange.billed_price(request, item), condition] },
-                                             by: name, note: params[:note], give_back: params[:give_back] != "0", mode: mode,
-                                             requester: { name: name, kind: (admin? ? "admin" : "staff"), id: @creator.id, approved: admin? })
-      changes = outcome.changes
-      message = "#{changes.map(&:to_s).to_sentence} taken back from #{request.name}. #{changes.any? { |c| c.condition == 'good' } ? 'The good items are back in the stock. ' : 'Nothing was added to the stock. '}"
-      message += "The client's bill went down by #{Rupees.display(outcome.credit)}. " if outcome.credit.positive?
-      message += if outcome.refund
-                   outcome.refund.status == "approved" ? "A payment return of #{Rupees.display(outcome.refund.amount)} was created and approved. It goes to the cashier, who returns the money." : "A payment return of #{Rupees.display(outcome.refund.amount)} was sent to the admin for approval."
-                 elsif outcome.credit.positive? then "Nothing has to be paid back, because the client had not paid that much yet."
-                 else "There was no bill to lower, so no money is returned."
-                 end
-      Result.new(errors: [], service_request: request, payment_return: outcome.refund, message: message.strip)
-    end
-  rescue ArgumentError => e
+    order = WorkOrder.create_for!(
+      kind: type, request: request, assignee: assignee, note: params[:note],
+      creator: { name: name, kind: (admin? ? "admin" : "staff"), id: @creator.id },
+      give_back: params[:give_back] != "0", refund_mode: params[:mode].to_s.presence_in(PaymentReturn::MODES.keys) || "bank_transfer",
+      rows: rows.map { |item, qty, price, condition| [item, qty, (type == "extra_items" ? (price || item.unit_price) : price), (type == "item_return" ? condition : nil)] }
+    )
+    message = "Task ##{order.id} created and given to #{assignee.name} (#{assignee.department_label}). #{order.needed_text}"
+    message += " ⚠ Stock is short for #{order.short_items.map { |i| i.catalog_item.name }.to_sentence}: order the parts before the items are collected." if order.short_items.any?
+    Result.new(errors: [], service_request: request, work_order: order, message: message)
+  rescue ActiveRecord::RecordInvalid => e
     Result.new(errors: [e.message])
   end
 

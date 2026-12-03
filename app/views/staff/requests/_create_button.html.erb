@@ -5,8 +5,16 @@
     <%= link_to "Return the money →", staff_payment_returns_path, class: "btn go" %>
   </div>
 <% end %>
+<% my_orders = WorkOrder.in_progress.where(assignee_id: current_staff.id).includes(:service_request).order(:created_at).to_a %>
+<% if my_orders.any? %>
+  <div class="no-print" style="margin:6px 0 14px;padding:14px 18px;border-radius:14px;background:#dbeafe;border-left:6px solid #2563eb;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+    <span>🧰 <b><%= pluralize(my_orders.size, "field task") %></b> given to you: <%= my_orders.map { |o| "#{o.kind_label} – #{o.service_request.name} (#{o.next_action.downcase})" }.first(2).to_sentence %><%= " …" if my_orders.size > 2 %></span>
+    <%= link_to "Open my tasks →", staff_work_orders_path, class: "btn go" %>
+  </div>
+<% end %>
 <div class="no-print" style="margin:6px 0 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
   <%= link_to "➕ Create request", staff_new_request_path, class: "btn go" %>
   <span class="muted small">site visit, installation, technical issue, payment return or items</span>
   <%= link_to "Payment returns", staff_payment_returns_path, class: "btn hold" %>
+  <%= link_to "My field tasks", staff_work_orders_path, class: "btn hold" %>
 </div>

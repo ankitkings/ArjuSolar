@@ -1,9 +1,11 @@
-# Money given back to a client. Anyone can ask for it; the admin approves it and marks it returned.
+# Money given back to a client. Anyone can ask for it; the admin approves or rejects it; the cashier gives the money back.
 class PaymentReturn < ApplicationRecord
   STATUSES = { "requested" => "Waiting for approval", "approved" => "Approved: the cashier returns the money", "rejected" => "Rejected", "returned" => "Returned to the client" }.freeze
   MODES = { "cash" => "Cash", "bank_transfer" => "Bank transfer", "upi" => "UPI", "cheque" => "Cheque" }.freeze
 
   belongs_to :payment
+  belongs_to :assignee, class_name: "TeamMember", optional: true      # the cashier who gives the money back
+  belongs_to :work_order, optional: true                              # the item return it came from
   scope :waiting, -> { where(status: "requested") }          # waits for the admin
   scope :with_cashier, -> { where(status: "approved") }      # approved: the cashier gives the money back
 
@@ -22,6 +24,13 @@ class PaymentReturn < ApplicationRecord
   # what can still be returned for this payment: what was received minus what was already asked back
   def self.returnable(payment)
     payment.amount_paid.to_d - where(payment_id: payment.id).where.not(status: "rejected").sum(:amount)
+  end
+
+  def assign!(member, by:)
+    raise ArgumentError, "Only a cashier can give the money back." unless member&.department == "cashier"
+    raise ArgumentError, "The money was already returned." if status == "returned"
+    update!(assignee: member)
+    note!("Payment return of #{Rupees.display(amount)}: #{member.name} (cashier) will return the money. Assigned by #{by}.")
   end
 
   def approve!(by:)

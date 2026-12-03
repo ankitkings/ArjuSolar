@@ -42,6 +42,12 @@ Rails.application.routes.draw do
     post "requests", to: "requests#create", as: :requests
     get "payment_returns", to: "payment_returns#index"
     post "payment_returns/:id/returned", to: "payment_returns#returned", as: :returned_payment_return
+    resources :work_orders, only: %i[index show] do
+      member do
+        post :collect
+        post :complete
+      end
+    end
     get "attendance", to: "attendance#show"
     post "attendance/check_in", to: "attendance#check_in", as: :attendance_check_in
     post "attendance/check_out", to: "attendance#check_out", as: :attendance_check_out
@@ -106,7 +112,15 @@ Rails.application.routes.draw do
       member do
         post :approve
         post :reject
-        post :returned
+        post :assign
+      end
+    end
+    resources :work_orders, only: %i[index show] do
+      member do
+        post :collect
+        post :complete
+        post :reassign
+        post :cancel
       end
     end
     get "owner/unlock", to: "owner_unlock#new", as: :owner_unlock

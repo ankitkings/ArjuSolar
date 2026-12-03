@@ -1,0 +1,93 @@
+<%# locals: order, actor ("admin"/"staff"), can_act, collect_path, complete_path, reassign_path (admin), cancel_path (admin), back_path %>
+<% tracker = FlowTracker.for(order) %>
+<% req = order.service_request %>
+<p><%= link_to "← Back", back_path %></p>
+<h1><%= order.icon %> <%= order.kind_label %> <span class="muted" style="font-size:1rem">· task #<%= order.id %></span></h1>
+<p class="muted">Client <b><%= req.name %></b> · <%= req.phone %> · <%= req.address.to_s.truncate(70) %> ·
+  <%= actor == "admin" ? link_to("request ##{req.id}", admin_service_request_path(req)) : "request ##{req.id}" %></p>
+
+<div class="panel">
+  <h3 style="margin-top:0">Progress</h3>
+  <%= render "shared/flow_tracker", tracker: tracker %>
+  <% if order.done? && order.result.present? %><p style="margin:14px 0 0"><b>Result:</b> <%= order.result %></p><% end %>
+</div>
+
+<div class="stats">
+  <div class="stat"><b><%= order.assignee.name %></b><span>Does the task · <%= order.assignee.department_label %></span></div>
+  <div class="stat"><b><%= order.creator_name %></b><span>Created it · <%= l order.created_at, format: "%d %b, %I:%M %p" %></span></div>
+  <div class="stat"><b><%= order.items.size %></b><span><%= order.extra? ? "Items needed" : "Items to take back" %></span></div>
+</div>
+
+<% if order.active? && can_act %>
+  <div class="panel" style="border-left:6px solid #2563eb">
+    <h3 style="margin-top:0">▶ Your next step: <%= order.next_action %></h3>
+    <% if order.status == "assigned" %>
+      <% if order.short_items.any? %><div class="flash alert">⚠ Not enough in stock for <%= order.short_items.map { |i| i.catalog_item.name }.to_sentence %>. Order or receive the parts first.</div><% end %>
+      <p class="muted"><%= order.extra? ? "Take the items below from the stock." : "Go to the client and take the items below back." %> Then press the button.</p>
+      <%= button_to "✔ #{order.next_action}", collect_path, method: :post, class: "btn go", form: { onsubmit: "return confirm('Confirm: #{j order.next_action}?')" } %>
+    <% else %>
+      <p class="muted">Check the quantities<%= order.extra? ? " and prices" : " and the condition of each item" %> as they really are, then finish the task.</p>
+      <%= form_with url: complete_path, method: :post do %>
+        <div class="table-wrap"><table>
+          <tr><th>Item</th><th>Quantity</th><th><%= order.extra? ? "Price each (₹)" : "Refund each (₹)" %></th><% unless order.extra? %><th>Condition</th><% end %></tr>
+          <% order.items.each do |i| %>
+            <tr>
+              <td><b><%= i.catalog_item.name %></b></td>
+              <td><%= number_field_tag "rows[#{i.id}][quantity]", format("%g", i.quantity), min: 0, step: "any", style: "width:100px" %> <%= i.catalog_item.unit %></td>
+              <td><%= number_field_tag "rows[#{i.id}][price]", (i.unit_price ? format("%g", i.unit_price) : nil), min: 0, step: "0.01", placeholder: (order.extra? ? "" : "as paid"), style: "width:120px" %></td>
+              <% unless order.extra? %><td><%= select_tag "rows[#{i.id}][condition]", options_for_select(SiteItemChange::CONDITIONS.map { |k, label| [label, k] }, i.condition || "good") %></td><% end %>
+            </tr>
+          <% end %>
+        </table></div>
+        <%= submit_tag "✔ #{order.next_action}", class: "btn go", data: { confirm: "Finish this task? The stock and the bill will be updated." }, onclick: "return confirm('Finish this task? The stock and the bill will be updated.')" %>
+      <% end %>
+    <% end %>
+  </div>
+<% elsif order.active? && !can_act %>
+  <div class="panel muted">Next step: <b><%= order.next_action %></b> – <%= order.assignee.name %>.</div>
+<% end %>
+
+<h2><%= order.extra? ? "What is needed" : "What to take back" %></h2>
+<div class="table-wrap"><table>
+  <tr><th>Item</th><th class="right">Quantity</th><th class="right"><%= order.extra? ? "Price for the client" : "Refund price" %></th><th><%= order.extra? ? "In stock now" : "Condition" %></th></tr>
+  <% order.items.each do |i| %>
+    <% item = i.catalog_item %>
+    <tr>
+      <td><b><%= item.name %></b></td>
+      <td class="right"><%= format("%g", i.quantity) %> <%= item.unit %></td>
+      <td class="right"><%= i.unit_price ? inr(i.unit_price) : "what the client paid" %></td>
+      <td>
+        <% if order.extra? %>
+          <% free = item.tracks_stock? ? [item.available_quantity, 0].max : nil %>
+          <%= free.nil? ? "—" : "#{format('%g', free)} #{item.unit}" %><%= " ⚠ short" if free && free < i.quantity && order.active? %>
+        <% else %><%= i.condition ? SiteItemChange::CONDITIONS[i.condition] : "to be checked" %><% end %>
+      </td>
+    </tr>
+  <% end %>
+</table></div>
+<% if order.note.present? %><p><b>Note:</b> <%= order.note %></p><% end %>
+<% unless order.extra? %>
+  <p class="muted small">When it is settled: good items go back into the stock, the client's bill goes down by their value, and money the client had already paid beyond the new bill is paid back through a payment return<%= order.give_back ? "" : " (switched off for this task)" %>.</p>
+  <% order.payment_returns.each do |r| %>
+    <div class="panel"><h3 style="margin-top:0">💸 Payment return of <%= inr(r.amount) %></h3><%= render "shared/flow_tracker", tracker: FlowTracker.for(r) %></div>
+  <% end %>
+<% end %>
+
+<% if actor == "admin" && order.active? %>
+  <div class="panel">
+    <h3 style="margin-top:0">Admin</h3>
+    <%= form_with url: reassign_path, method: :post, class: "filters" do %>
+      <%= select_tag :assignee_id, options_for_select(AssigneeOptions.for(order.kind).map { |o| ["#{'★ ' if o.suggested}#{o.label}", o.member.id] }, order.assignee_id) %>
+      <%= submit_tag "Give it to this person", class: "btn hold" %>
+    <% end %>
+    <%= button_to "Cancel the task", cancel_path, method: :post, class: "btn stop", form: { onsubmit: "return confirm('Cancel this task?')" } %>
+  </div>
+<% end %>
+
+<h2>What happened</h2>
+<div class="table-wrap"><table>
+  <tr><th>When</th><th>Who</th><th>What</th></tr>
+  <% order.events.reverse_each do |e| %>
+    <tr><td><%= l e.created_at, format: "%d %b, %I:%M %p" %></td><td><%= e.actor %></td><td><%= e.text %></td></tr>
+  <% end %>
+</table></div>

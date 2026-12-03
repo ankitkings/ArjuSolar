@@ -1,0 +1,27 @@
+<h1>Work orders</h1>
+<p class="muted">Tasks for <b>extra items at a site</b> and <b>items returned by clients</b>: who does each one, what is needed and how far it is. Create one with <%= link_to "New request", admin_new_request_path %>.</p>
+<p class="tabs">
+  <% open_count = @counts["assigned"].to_i + @counts["collected"].to_i %>
+  <%= link_to "Open (#{open_count})", admin_work_orders_path(view: "open", kind: @kind), class: "tab #{'active' if @view == 'open'}" %>
+  <%= link_to "Done (#{@counts['done'].to_i})", admin_work_orders_path(view: "done", kind: @kind), class: "tab #{'active' if @view == 'done'}" %>
+  <%= link_to "Cancelled (#{@counts['cancelled'].to_i})", admin_work_orders_path(view: "cancelled", kind: @kind), class: "tab #{'active' if @view == 'cancelled'}" %>
+  <%= link_to "All", admin_work_orders_path(view: "all", kind: @kind), class: "tab #{'active' if @view == 'all'}" %>
+  <span class="muted">|</span>
+  <% WorkOrder::KINDS.each do |k, label| %><%= link_to "#{WorkOrder::ICONS[k]} #{label}", admin_work_orders_path(view: @view, kind: (@kind == k ? nil : k)), class: "tab #{'active' if @kind == k}" %><% end %>
+  <%= link_to "➕ New", admin_new_request_path, class: "tab" %>
+</p>
+<div class="table-wrap"><table>
+  <tr><th>Task</th><th>Client</th><th>Items</th><th>Given to</th><th style="min-width:230px">Progress</th><th></th></tr>
+  <% @orders.each do |o| %>
+    <% tracker = FlowTracker.for(o) %>
+    <tr>
+      <td><%= o.icon %> <b>#<%= o.id %></b><br><span class="muted small"><%= o.kind_label %></span></td>
+      <td><%= o.service_request.name %><br><span class="muted small"><%= l o.created_at, format: "%d %b %Y" %></span></td>
+      <td><%= o.items.map(&:to_s).first(3).join(", ") %><%= " …" if o.items.size > 3 %></td>
+      <td><%= o.assignee.name %><br><span class="muted small"><%= o.assignee.department_label %></span></td>
+      <td><%= render "shared/flow_tracker", tracker: tracker, compact: true %></td>
+      <td><%= link_to "Open →", admin_work_order_path(o) %></td>
+    </tr>
+  <% end %>
+  <% if @orders.empty? %><tr><td colspan="6" class="muted">No task here.</td></tr><% end %>
+</table></div>

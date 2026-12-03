@@ -1,0 +1,37 @@
+<p><%= link_to "← My tasks", staff_root_path %></p>
+<h1>🧰 My field tasks</h1>
+<p class="muted">Extra items to fit at a client's site and items to take back from a client. Open a task to see what is needed and do the next step.</p>
+<p><%= link_to "➕ Create a task", staff_new_request_path, class: "btn go" %></p>
+
+<h2>Given to me</h2>
+<% if @mine.empty? %><div class="panel muted">Nothing is waiting for you.</div><% end %>
+<% @mine.each do |o| %>
+  <div class="panel">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px">
+      <span><%= o.icon %> <b><%= o.kind_label %></b> · task #<%= o.id %> · <%= o.service_request.name %> · <%= o.service_request.address.to_s.truncate(50) %></span>
+      <%= link_to "Open →", staff_work_order_path(o), class: "btn go" %>
+    </div>
+    <p class="muted small" style="margin:6px 0 10px"><%= o.items.map(&:to_s).to_sentence %></p>
+    <%= render "shared/flow_tracker", tracker: FlowTracker.for(o), compact: true %>
+  </div>
+<% end %>
+
+<% if @created.any? %>
+  <h2>Tasks I created for others</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Task</th><th>Client</th><th>Given to</th><th style="min-width:220px">Progress</th><th></th></tr>
+    <% @created.each do |o| %>
+      <tr><td><%= o.icon %> #<%= o.id %> <span class="muted small"><%= o.kind_label %></span></td><td><%= o.service_request.name %></td><td><%= o.assignee.name %></td>
+          <td><%= render "shared/flow_tracker", tracker: FlowTracker.for(o), compact: true %></td><td><%= link_to "Open →", staff_work_order_path(o) %></td></tr>
+    <% end %>
+  </table></div>
+<% end %>
+
+<h2>Finished recently</h2>
+<div class="table-wrap"><table>
+  <tr><th>Task</th><th>Client</th><th>Done by</th><th>Result</th><th></th></tr>
+  <% @done.each do |o| %>
+    <tr><td><%= o.icon %> #<%= o.id %> <span class="muted small"><%= o.kind_label %></span></td><td><%= o.service_request.name %></td><td><%= o.done_by %></td><td><%= o.result %></td><td><%= link_to "Open", staff_work_order_path(o) %></td></tr>
+  <% end %>
+  <% if @done.empty? %><tr><td colspan="5" class="muted">Nothing finished yet.</td></tr><% end %>
+</table></div>

@@ -1,0 +1,3 @@
+<%= render "shared/work_order", order: @order, actor: "admin", can_act: true, back_path: admin_work_orders_path,
+           collect_path: collect_admin_work_order_path(@order), complete_path: complete_admin_work_order_path(@order),
+           reassign_path: reassign_admin_work_order_path(@order), cancel_path: cancel_admin_work_order_path(@order) %>

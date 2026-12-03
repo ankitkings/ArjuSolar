@@ -1,0 +1,2 @@
+<%= render "shared/work_order", order: @order, actor: "staff", can_act: (@order.assignee_id == current_staff.id), back_path: staff_work_orders_path,
+           collect_path: collect_staff_work_order_path(@order), complete_path: complete_staff_work_order_path(@order), reassign_path: nil, cancel_path: nil %>
