@@ -42,7 +42,7 @@
   <tr><th>Asked</th><th>Request</th><th class="right">Amount</th><th>Reason</th><th>Status</th></tr>
   <% @returns.each do |x| %>
     <tr><td><%= l x.created_at, format: "%d %b %Y" %></td><td><%= link_to "##{x.payment.service_request_id}", admin_service_request_path(x.payment.service_request) %></td>
-        <td class="right"><%= inr(x.amount) %></td><td><%= x.reason %></td><td><%= x.status_label %></td></tr>
+        <td class="right"><%= inr(x.amount) %></td><td><%= x.reason %></td><td><%= x.status_label %><%= raw(" · " + link_to("🧾 Return bill", admin_payment_return_bill_path(x))) if x.billable? %></td></tr>
   <% end %>
   <% if @returns.empty? %><tr><td colspan="5" class="muted">No payment was returned.</td></tr><% end %>
 </table></div>

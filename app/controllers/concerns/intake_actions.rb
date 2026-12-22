@@ -46,13 +46,14 @@ module IntakeActions
   # what the page needs, depending on the type
   def prepare
     @packages = SolarPackage.available.order(:capacity_kw)
-    @assign = AssigneeOptions.for(@type) if %w[extra_items item_return payment_return].include?(@type)   # who can be given the task
-    @installed = ServiceRequest.joins(:installation).includes(:installation).order(id: :desc).limit(300).to_a if %w[technical_issue extra_items item_return].include?(@type)
-    if @type == "item_return"       # what each client paid, owes and was already asked to get back, so the page can show the money
-      @installed = ServiceRequest.joins(:installation).includes(:installation, { payment: :receipts }, { quotes: :quote_items }).order(id: :desc).limit(300).to_a
+    @assign = AssigneeOptions.for(@type) if %w[extra_items item_return item_replace payment_return].include?(@type)   # who can be given the task
+    @installed = ServiceRequest.joins(:installation).includes(:installation).order(id: :desc).limit(300).to_a if %w[technical_issue extra_items item_return item_replace].include?(@type)
+    if %w[item_return item_replace].include?(@type)   # what each client has installed, paid, owes and was already asked to get back
+      @installed = ServiceRequest.joins(:installation).includes({ installation: { solar_package: { package_items: :catalog_item } } }, { payment: :receipts }, { quotes: { quote_items: :catalog_item } }).order(id: :desc).limit(300).to_a
       @asked_back = PaymentReturn.where.not(status: "rejected").group(:payment_id).sum(:amount)
+      @installed_items = InstalledItems.batch(@installed)
     end
-    @parts = CatalogItem.available.to_a.sort_by { |c| [c.category.to_s, c.name] } if %w[extra_items item_return].include?(@type)
+    @parts = CatalogItem.available.to_a.sort_by { |c| [c.category.to_s, c.name] } if %w[extra_items item_return item_replace].include?(@type)
     if @type == "payment_return"
       @payments = Payment.joins(:receipts).where(receipts: { clearing_status: [nil, "cleared"] }).distinct.includes(:service_request, :receipts).order(id: :desc).limit(150).to_a
       @asked_back = PaymentReturn.where.not(status: "rejected").group(:payment_id).sum(:amount)

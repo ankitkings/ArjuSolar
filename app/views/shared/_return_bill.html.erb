@@ -1,0 +1,91 @@
+<%# locals: ret (a PaymentReturn that was returned) %>
+<% setting = site_setting %>
+<% pay = ret.payment; req = pay.service_request; order = ret.work_order %>
+<% returned_all = PaymentReturn.where(payment_id: pay.id, status: "returned").sum(:amount).to_d %>
+<style>
+  .rbill{max-width:880px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.08);overflow:hidden;color:#0f172a}
+  .rbill-top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 26px;background:#0b1224;color:#fff}
+  .rbill-top .gst{font-size:1.15rem;letter-spacing:.04em}.rbill-top .gst b{font-size:1.3rem;color:#fde68a}
+  .rbill-top .doc{font-weight:800;letter-spacing:.12em;font-size:1.05rem;color:#fca5a5}
+  .rbill-body{padding:22px 26px 26px;position:relative}
+  .rbill-head{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:16px}
+  .rbill-head h2{margin:0 0 4px}.rbill-head p{margin:2px 0;color:#475569}.rbill-meta{text-align:right}.rbill-meta p{margin:2px 0}
+  .rbill table{width:100%;border-collapse:collapse;margin:10px 0}
+  .rbill th{background:#f1f5f9;text-align:left;font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:#475569;padding:8px}
+  .rbill td{padding:8px;border-bottom:1px solid #eef2f7;vertical-align:top}.rbill .r{text-align:right}
+  .rbill .totals td{border-bottom:0;padding:4px 8px}.rbill .totals .grand td{border-top:2px solid #0f172a;font-size:1.15rem;font-weight:800;padding-top:8px}
+  .rbill small.fine{display:block;font-size:.72rem;line-height:1.35;color:#64748b}
+  .rbill .stamp{position:absolute;right:30px;top:96px;transform:rotate(-9deg);border:4px solid #16a34a;color:#16a34a;font-weight:900;letter-spacing:.12em;font-size:1.45rem;padding:4px 14px;border-radius:10px;opacity:.85}
+  .rbill .trail{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}.rbill .trail div{border:1.5px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:.86rem}.rbill .trail b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin-bottom:2px}
+  .rbill .sign{display:flex;justify-content:space-between;gap:30px;margin-top:46px}.rbill .sign span{flex:1;border-top:1.5px solid #64748b;padding-top:6px;text-align:center;font-size:.84rem;color:#475569}
+  @media(max-width:640px){.rbill .trail{grid-template-columns:1fr}}
+  @media print{.no-print,body.admin>aside,.app-bar,.s-header,.s-topbar,.s-footer,.s-float,.pt-top,.pt-nav{display:none !important}.rbill{box-shadow:none;max-width:none}}
+</style>
+
+<div class="rbill">
+  <div class="rbill-top">
+    <div class="gst"><% if setting.gstin.present? %>GSTIN: <b><%= setting.gstin %></b><% end %></div>
+    <div class="doc">PAYMENT RETURN BILL</div>
+  </div>
+  <div class="rbill-body">
+    <div class="stamp">MONEY RETURNED</div>
+
+    <div class="rbill-head">
+      <div>
+        <h2><%= setting.legal_name.presence || setting.company_name %></h2>
+        <% if (office = site_contacts("address").first) %><p><%= office.value %></p><% end %>
+        <% phone = site_contacts("phone").first; mail = site_contacts("email").first %>
+        <% if phone || mail %><p><%= [phone&.value, mail&.value].compact.join(" · ") %></p><% end %>
+      </div>
+      <div class="rbill-meta">
+        <p><b>Return bill no.</b> <%= ret.bill_number %></p>
+        <p><b>Date</b> <%= l ret.returned_on, format: "%d %b %Y" %></p>
+        <p><b>Request</b> #<%= req.id %><%= " · task ##{order.id}" if order %></p>
+        <p><b>Original bill</b> <%= pay.bill_number.presence || "–" %></p>
+      </div>
+    </div>
+
+    <p><b>Money returned to:</b> <%= req.name %> · <%= req.phone %><%= " · #{req.email}" if req.email.present? %><br>
+       <span style="color:#475569"><%= req.address.presence %></span></p>
+
+    <table>
+      <tr><th>#</th><th>Details</th><th>Returned by</th><th>Reference</th><th class="r">Amount</th></tr>
+      <tr>
+        <td>1</td>
+        <td><b>Money returned to the client</b><small class="fine"><%= ret.reason %></small></td>
+        <td><%= ret.mode_label %></td>
+        <td><%= ret.reference.presence || "–" %></td>
+        <td class="r"><%= inr(ret.amount) %></td>
+      </tr>
+    </table>
+
+    <% if order && order.items.any? %>
+      <p style="margin:14px 0 0"><b><%= order.replace? ? "Items replaced" : "Items taken back from the client" %></b></p>
+      <table>
+        <tr><th>#</th><th>Item</th><th class="r">Qty</th><th>Condition</th><th class="r">Value</th></tr>
+        <% order.items.each_with_index do |i, n| %>
+          <tr><td><%= n + 1 %></td><td><%= i.catalog_item.name %></td><td class="r"><%= format("%g", i.quantity.to_f) %> <%= i.catalog_item.unit %></td>
+              <td><%= i.condition == "damaged" ? "damaged / faulty" : "good" %></td><td class="r"><%= i.unit_price ? inr(i.unit_price.to_d * i.quantity) : "as paid" %></td></tr>
+        <% end %>
+      </table>
+    <% end %>
+
+    <table class="totals" style="width:62%;margin-left:auto">
+      <tr><td>Bill amount of the client</td><td class="r"><%= inr(pay.amount_due) %></td></tr>
+      <tr><td>Paid by the client</td><td class="r"><%= inr(pay.amount_paid) %></td></tr>
+      <tr><td>Returned to the client (all returns)</td><td class="r">− <%= inr(returned_all) %></td></tr>
+      <tr><td>Net paid after the returns</td><td class="r"><%= inr(pay.amount_paid.to_d - returned_all) %></td></tr>
+      <tr class="grand"><td>Amount returned now</td><td class="r"><%= inr(ret.amount) %></td></tr>
+    </table>
+
+    <div class="trail">
+      <div><b>Asked by</b><%= ret.requester_name %><br><%= l ret.created_at, format: "%d %b %Y, %I:%M %p" %></div>
+      <div><b>Approved by</b><%= ret.decided_by %><br><%= l ret.decided_at, format: "%d %b %Y, %I:%M %p" if ret.decided_at %></div>
+      <div><b>Money returned by (cashier)</b><%= ret.returned_by.presence || ret.assignee&.name %><br><%= l ret.returned_on, format: "%d %b %Y" %></div>
+    </div>
+
+    <div class="sign"><span>Cashier's signature</span><span>Received by the client (name &amp; signature)</span></div>
+    <small class="fine" style="margin-top:18px">This is the record that the amount above was given back to the client. Keep it together with the original bill <%= pay.bill_number %>.</small>
+  </div>
+</div>
+<p class="no-print" style="text-align:center;margin-top:14px"><button type="button" class="btn" onclick="window.print()">Print the return bill</button></p>

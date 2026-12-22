@@ -46,8 +46,11 @@
   .ik-row{display:grid;grid-template-columns:minmax(0,3fr) 120px 170px 46px;gap:10px;align-items:start;margin-bottom:12px}
   .ik-row select,.ik-row input{width:100%;box-sizing:border-box;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font:inherit}
   .ik-row-return{grid-template-columns:minmax(0,3fr) 100px 135px 195px 46px}
+  .ik-row-replace{grid-template-columns:minmax(0,3fr) 90px minmax(0,3fr) 90px 46px;padding:12px;border:1.5px solid var(--line);border-radius:14px;background:#f8fafc}
+  .ik-row-replace .r-more{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center}.ik-row-replace .r-more label{display:flex;gap:8px;align-items:center;font-weight:600;margin:0}
+  .ik-row-replace .r-more input,.ik-row-replace .r-more select{width:auto;min-width:110px}
   .ik-row .btn{min-height:46px;padding:0}
-  @media(max-width:760px){.ik-row,.ik-row-return{grid-template-columns:1fr 1fr}.ik-row>div:first-child{grid-column:1/-1}}
+  @media(max-width:760px){.ik-row,.ik-row-return,.ik-row-replace{grid-template-columns:1fr 1fr}.ik-row>div:first-child{grid-column:1/-1}}
   .ik-draft{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:#eff6ff;border:1.5px solid #bfdbfe;margin-bottom:14px;font-size:.9rem}.ik-draft[hidden]{display:none}
   .ik-alert{padding:12px 16px;border-radius:12px;background:#fef2f2;border-left:5px solid var(--bad);color:#991b1b;font-weight:600;margin-bottom:14px}
   .ik-types{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:14px 0}
@@ -63,14 +66,15 @@
   <div class="ik-types">
     <% RequestIntake::TYPES.each do |key, label| %>
       <%= link_to (actor == "admin" ? admin_new_request_path(type: key) : staff_new_request_path(type: key)), class: "ik-type" do %>
-        <span class="ic"><%= RequestIntake::ICONS[key] %></span><b><%= label %></b><span><%= RequestIntake::INFO[key] %></span>
+        <span class="ic"><%= RequestIntake::ICONS[key] %></span><b><%= label %></b><span><%= RequestIntake::INFO[key] %></span><% if RequestIntake::EXAMPLES[key] %><span style="font-style:italic"><%= RequestIntake::EXAMPLES[key] %></span><% end %>
       <% end %>
     <% end %>
   </div>
 <% else %>
   <p><%= link_to "← Choose another kind", (actor == "admin" ? admin_new_request_path : staff_new_request_path) %></p>
-  <h1><%= RequestIntake::ICONS[@type] %> <%= RequestIntake::TYPES[@type] %> request</h1>
+  <h1><%= RequestIntake::ICONS[@type] %> <%= RequestIntake::TYPES[@type] %><%= " request" if %w[installation site_visit].include?(@type) %></h1>
   <p class="muted"><%= RequestIntake::INFO[@type] %></p>
+  <% if RequestIntake::EXAMPLES[@type] %><p class="muted small" style="font-style:italic;margin-top:-6px"><%= RequestIntake::EXAMPLES[@type] %></p><% end %>
   <% if @error %><div class="ik-alert"><%= @error %></div><% end %>
   <div class="ik-draft" id="ik-draft" hidden><span>📝 You have an unfinished request from earlier.</span><span><button type="button" class="btn hold" id="ik-restore">Continue it</button> <button type="button" class="btn" id="ik-discard">Start fresh</button></span></div>
 
@@ -143,8 +147,10 @@
               <div class="c12" id="ik-force-wrap" <%= "hidden" unless @duplicate %>><label class="ik-toggle"><%= check_box_tag :force, "1", false %> <span>Plan another visit<br><small class="muted">A visit is already planned for this system, and this is a different issue.</small></span></label></div></div>
           </div>
 
-        <% elsif %w[extra_items item_return].include?(@type) %>
+        <% elsif %w[extra_items item_return item_replace].include?(@type) %>
           <% extra = @type == "extra_items" %>
+          <% replace = @type == "item_replace" %>
+          <% simple = @type != "item_return" %>
           <div class="ik-card">
             <h3><span class="n">1</span> Which client's installed system?</h3><p class="sub">Type a name, phone number or request number.</p>
             <div class="ik-field c12" data-field>
@@ -153,14 +159,15 @@
             </div>
           </div>
           <div class="ik-card">
-            <h3><span class="n">2</span> <%= extra ? "Which extra items were fitted?" : "Which items were taken back?" %></h3>
-            <p class="sub"><%= extra ? "Each item leaves the stock, and its price is added to the client's bill." : "Items in good condition go back into the stock. Damaged ones are only recorded." %></p>
+            <h3><span class="n">2</span> <%= extra ? "Which extra items are needed?" : (replace ? "Which item is replaced by which?" : "Which items are taken back?") %></h3>
+            <p class="sub"><%= extra ? "Each item leaves the stock when it is fitted, and its price is added to the client's bill." : (replace ? "The new item leaves the stock. The old item is taken back: if it is good it goes back into the stock, if it is faulty it is only recorded. A price of 0 means free (warranty)." : "Items in good condition go back into the stock. Damaged ones are only recorded.") %></p>
+            <% if replace %><div class="ik-hint" style="display:grid;grid-template-columns:minmax(0,3fr) 90px minmax(0,3fr) 90px 46px;gap:10px;font-weight:700;margin-bottom:4px"><span>Old item (taken back)</span><span>How many</span><span>New item (fitted)</span><span>How many</span><span></span></div><% end %>
             <div id="ik-items"></div>
             <div class="ik-field c12" data-field><input type="hidden" id="items_ok" value=""><small class="ik-msg"></small></div>
             <button type="button" class="btn hold" id="ik-add-item">+ Add an item</button>
             <p class="muted" id="ik-items-total" style="margin:10px 0 0"></p>
           </div>
-          <% unless extra %>
+          <% if @type == "item_return" %>
             <div class="ik-card">
               <h3><span class="n">3</span> The money</h3>
               <p class="sub">The value of the returned items is taken off the client's bill. If the client had already paid more than the new bill, that money goes back to the client.</p>
@@ -172,9 +179,9 @@
               </div>
             </div>
           <% end %>
-          <%= render "shared/intake_assign", number: (extra ? 3 : 4) %>
+          <%= render "shared/intake_assign", number: (simple ? 3 : 4) %>
           <div class="ik-card">
-            <h3><span class="n"><%= extra ? 4 : 5 %></span> A note</h3>
+            <h3><span class="n"><%= simple ? 4 : 5 %></span> A note</h3>
             <div class="ik-field c12"><label for="note">Note (optional)</label><%= text_area_tag :note, params[:note], maxlength: 300, placeholder: "Why was it needed? Where was it fitted? …" %></div>
           </div>
 
@@ -222,6 +229,14 @@
 
   <%
     installed = (@installed || []).map { |r| i = r.installation; { id: r.id, name: r.name, phone: r.phone, address: r.address.to_s, kw: i.capacity_kw.to_f, on: i.installed_on.strftime("%d %b %Y"), warranty: Warranty.active?(i), ends: Warranty.ends_on(i).strftime("%d %b %Y") } }
+    if %w[item_return item_replace].include?(@type)       # the items installed at each client (only these can be taken back or replaced)
+      catalog = CatalogItem.where(id: @installed_items.values.flat_map { |v| v[:items].keys }.uniq).index_by(&:id)
+      installed.zip(@installed).each do |h, r|
+        info = @installed_items[r.id]
+        h[:known] = info[:known]
+        h[:items] = info[:items].filter_map { |cid, e| c = catalog[cid]; c && { id: cid, name: c.name, cat: c.category_label, unit: c.unit, qty: e.quantity.to_f, price: (e.price || c.unit_price).to_f } }.sort_by { |x| [x[:cat], x[:name]] }
+      end
+    end
     if @type == "item_return"
       later = SiteItemChange.added.where(service_request_id: (@installed || []).map(&:id)).order(:id).pluck(:service_request_id, :catalog_item_id, :unit_price)
       installed.zip(@installed).each do |h, r|
@@ -238,6 +253,11 @@
   %>
   <%
     parts = (@parts || []).map { |c| { id: c.id, name: c.name, cat: c.category_label, unit: c.unit, price: c.unit_price.to_f, stock: (c.tracks_stock? ? [c.available_quantity, 0].max.to_f : nil) } }
+    # an installed item may no longer be on the price list: it must still be found
+    if defined?(catalog) && catalog.present?
+      listed = parts.map { |p| p[:id] }
+      catalog.each_value { |c| parts << { id: c.id, name: c.name, cat: c.category_label, unit: c.unit, price: c.unit_price.to_f, stock: nil } unless listed.include?(c.id) }
+    end
     submitted = params[:items].respond_to?(:map) ? Array(params[:items]).map { |r| r.respond_to?(:to_unsafe_h) ? r.to_unsafe_h : {} } : []
   %>
   <script>
@@ -285,7 +305,7 @@
       } else if (TYPE === "technical_issue") {
         rule("request_id", function (v) { return !!v; }, "Choose the installed system.");
         rule("details", function (v) { return v.trim().length >= 10; }, "Describe it in at least 10 characters.");
-      } else if (TYPE === "extra_items" || TYPE === "item_return") {
+      } else if (TYPE === "extra_items" || TYPE === "item_return" || TYPE === "item_replace") {
         rule("request_id", function (v) { return !!v; }, "Choose the installed system.");
         rule("items_ok", function (v) { return !!v; }, "Add at least one item and its quantity.");
       } else if (TYPE === "payment_return") {
@@ -327,11 +347,11 @@
           var s = INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0];
           if (s) { add("Client", s.name); add("System", s.kw + " kW, installed " + s.on); add("Warranty", s.warranty ? "until " + s.ends : "ended " + s.ends); }
           add("Issue", val("details").trim().slice(0, 80)); add("Visit on", val("preferred_on"));
-        } else if (TYPE === "extra_items" || TYPE === "item_return") {
+        } else if (TYPE === "extra_items" || TYPE === "item_return" || TYPE === "item_replace") {
           var sys = INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0];
           if (sys) { add("Client", sys.name); add("System", sys.kw + " kW, installed " + sys.on); }
           var picked = collectRows().filter(function (r) { return r.part && r.qty > 0; });
-          picked.forEach(function (r) { add(r.part.name, r.qty + " " + r.part.unit + (TYPE === "extra_items" ? " · " + inr(r.qty * r.price) : (r.condition === "damaged" ? " · damaged" : ""))); });
+          picked.forEach(function (r) { if (isReplace) { add((r.old ? r.old.name : "Old item") + " →", r.part.name + " · " + (r.price > 0 ? inr(r.qty * r.price) : "free")); return; } add(r.part.name, r.qty + " " + r.part.unit + (TYPE === "extra_items" ? " · " + inr(r.qty * r.price) : (r.condition === "damaged" ? " · damaged" : ""))); });
           if (TYPE === "extra_items" && picked.length) add("Added to the bill", inr(picked.reduce(function (s, r) { return s + r.qty * r.price; }, 0)));
         } else if (TYPE === "payment_return") {
           var p = PAYMENTS.filter(function (x) { return String(x.id) === val("payment_id"); })[0];
@@ -408,11 +428,11 @@
       function textNode(tag, text, cls) { var n = document.createElement(tag); n.textContent = text; if (cls) n.className = cls; return n; }
 
       var picker = null;
-      if (TYPE === "technical_issue" || TYPE === "extra_items" || TYPE === "item_return") {
+      if (TYPE === "technical_issue" || TYPE === "extra_items" || TYPE === "item_return" || TYPE === "item_replace") {
         picker = combo(INSTALLED, function (s) { return "#" + s.id + " " + s.name + " " + s.phone + " " + s.address; },
           function (s) { var d = document.createElement("div"); d.appendChild(textNode("b", s.name + " · #" + s.id)); d.appendChild(textNode("small", s.phone + " · " + s.kw + " kW · installed " + s.on)); return d; },
           function (s) { var d = document.createElement("div"); d.appendChild(textNode("b", s.name + " (#" + s.id + ")")); d.appendChild(textNode("small", s.phone + " · " + s.kw + " kW · installed " + s.on + " · ")); d.lastChild.appendChild(textNode("span", s.warranty ? "Warranty until " + s.ends : "Warranty ended " + s.ends, "ik-badge " + (s.warranty ? "g" : "r"))); return d; },
-          function () { if (typeof applyBilledPrices === "function") applyBilledPrices(); }, "request_id");
+          function () { if (typeof refreshInstalledSelects === "function") refreshInstalledSelects(); if (typeof applyBilledPrices === "function") applyBilledPrices(); }, "request_id");
       } else if (TYPE === "payment_return") {
         var amount = el("amount");
         var afterNote = function () { var left = parseFloat(amount.max || "0"), n = parseFloat(amount.value) || 0; el("ik-after").textContent = left ? (n > 0 ? "Still returnable after this: " + inr(Math.max(left - n, 0)) : "Can return up to " + inr(left)) : ""; };
@@ -431,25 +451,84 @@
       form.querySelectorAll(".ik-chip input").forEach(function (r) { r.addEventListener("click", function () { if (r.dataset.was === "1") { r.checked = false; r.dispatchEvent(new Event("input", { bubbles: true })); } form.querySelectorAll('input[name="' + r.name + '"]').forEach(function (o) { o.dataset.was = o.checked ? "1" : ""; }); }); if (r.checked) r.dataset.was = "1"; });
 
       // ----- the items table (extra items fitted / items taken back) -----
-      var itemsBox = el("ik-items"), isExtra = TYPE === "extra_items";
+      var itemsBox = el("ik-items"), isExtra = TYPE === "extra_items", isReplace = TYPE === "item_replace";
+      function currentClient() { return INSTALLED.filter(function (x) { return String(x.id) === val("request_id"); })[0] || null; }
+      // the items that can be taken back or replaced: only what is installed at the chosen client (every part when nothing is known about the client)
+      function installedList() {
+        var client = currentClient();
+        if (!client) return null;
+        return client.known ? client.items : PARTS.map(function (p) { return { id: p.id, name: p.name, cat: p.cat, unit: p.unit, price: p.price, qty: null }; });
+      }
+      function installedQty(id) {
+        var hit = (installedList() || []).filter(function (x) { return String(x.id) === String(id); })[0];
+        return hit && hit.qty !== null && hit.qty !== undefined ? hit.qty : null;
+      }
+      function blankLabel(forOld) {
+        var list = installedList();
+        if (list === null) return "Choose the client first …";
+        return list.length ? (forOld ? "Old item (installed) …" : "Choose an installed item …") : "Nothing installed is left to take back";
+      }
+      function fillSelect(select, list, emptyLabel, withQty) {
+        var keep = select.value;
+        select.innerHTML = "";
+        var blank = document.createElement("option"); blank.value = ""; blank.textContent = emptyLabel; select.appendChild(blank);
+        var groups = {};
+        (list || []).forEach(function (p) { (groups[p.cat] = groups[p.cat] || []).push(p); });
+        Object.keys(groups).forEach(function (cat) {
+          var g = document.createElement("optgroup"); g.label = cat;
+          groups[cat].forEach(function (p) {
+            var o = document.createElement("option"); o.value = p.id;
+            o.textContent = p.name + (withQty && p.qty !== null && p.qty !== undefined ? "  (installed: " + p.qty + " " + p.unit + ")" : "");
+            g.appendChild(o);
+          });
+          select.appendChild(g);
+        });
+        if (keep) select.value = keep;
+      }
+      // when the client is chosen or changed, these lists follow
+      function refreshInstalledSelects() {
+        if (!itemsBox || !(TYPE === "item_return" || isReplace)) return;
+        var list = installedList() || [];
+        Array.prototype.forEach.call(itemsBox.querySelectorAll(isReplace ? ".r-old" : ".r-part"), function (s) { fillSelect(s, list, blankLabel(isReplace), true); });
+        updateItems();
+      }
       function partOf(id) { return PARTS.filter(function (p) { return String(p.id) === String(id); })[0] || null; }
       function collectRows() {
         if (!itemsBox) return [];
         return Array.prototype.map.call(itemsBox.querySelectorAll(".ik-row"), function (row) {
           var part = partOf(row.querySelector(".r-part").value), price = row.querySelector(".r-price"), cond = row.querySelector(".r-cond");
-          return { id: row.querySelector(".r-part").value, part: part, qty: parseFloat(row.querySelector(".r-qty").value) || 0, price: price ? (parseFloat(price.value) || 0) : 0, condition: cond ? cond.value : "good" };
+          var oldSel = row.querySelector(".r-old"), oldQty = row.querySelector(".r-oldqty");
+          return { id: row.querySelector(".r-part").value, part: part, qty: parseFloat(row.querySelector(".r-qty").value) || 0, price: price ? (parseFloat(price.value) || 0) : 0, condition: cond ? cond.value : "good",
+                   old: oldSel ? partOf(oldSel.value) : null, oldQty: oldQty ? (parseFloat(oldQty.value) || 0) : 0 };
         });
       }
       function updateItems() {
         if (!itemsBox) return;
-        var rows = collectRows(), ok = rows.some(function (r) { return r.part && r.qty > 0; });
+        var rows = collectRows();
+        function tooMany(r) {      // more than is installed at this client
+          if (isReplace) { var oi = r.old ? installedQty(r.old.id) : null; return oi !== null && r.oldQty > oi; }
+          if (TYPE === "item_return") { var ri = r.part ? installedQty(r.part.id) : null; return ri !== null && r.qty > ri; }
+          return false;
+        }
+        var ok = rows.some(function (r) { return r.part && r.qty > 0 && (!isReplace || (r.old && r.oldQty > 0)) && !tooMany(r); }) && !rows.some(tooMany);
         el("items_ok").value = ok ? "1" : "";
         var total = rows.reduce(function (s, r) { return s + (r.part ? r.qty * r.price : 0); }, 0), back = rows.filter(function (r) { return r.part && r.qty > 0 && r.condition === "good"; }).length;
-        el("ik-items-total").textContent = !ok ? "" : (isExtra ? "Added to the client's bill: " + inr(total) : "Value of the returned items: " + inr(total) + " · " + back + " of " + rows.filter(function (r) { return r.part && r.qty > 0; }).length + " go back into the stock.");
+        el("ik-items-total").textContent = !ok ? "" : (isReplace ? (total > 0 ? "Charged to the client: " + inr(total) : "Free replacement: nothing is charged.") : isExtra ? "Added to the client's bill: " + inr(total) : "Value of the returned items: " + inr(total) + " · " + back + " of " + rows.filter(function (r) { return r.part && r.qty > 0; }).length + " go back into the stock.");
         Array.prototype.forEach.call(itemsBox.querySelectorAll(".ik-row"), function (row, i) {
           var r = rows[i], hint = row.querySelector(".r-hint");
+          if (isReplace) {            // the old item: how many are installed
+            var oh = row.querySelector(".r-oldhint"), oi = r.old ? installedQty(r.old.id) : null;
+            oh.textContent = r.old && oi !== null ? "Installed: " + oi + " " + r.old.unit + (r.oldQty > oi ? " – only " + oi + " installed!" : "") : "";
+            oh.style.color = r.old && oi !== null && r.oldQty > oi ? "#dc2626" : "";
+          }
+          if (TYPE === "item_return") {   // the returned item: how many are installed
+            var ri = r.part ? installedQty(r.part.id) : null, over = ri !== null && r.qty > ri;
+            hint.textContent = r.part && ri !== null ? "Installed at this client: " + ri + " " + r.part.unit + (over ? " – only " + ri + " installed!" : "") : "";
+            hint.style.color = over ? "#dc2626" : "";
+            return;
+          }
           if (!r.part) { hint.textContent = ""; return; }
-          var short = isExtra && r.part.stock !== null && r.qty > r.part.stock;
+          var short = (isExtra || isReplace) && r.part.stock !== null && r.qty > r.part.stock;
           hint.textContent = (r.part.stock !== null ? "In stock: " + r.part.stock + " " + r.part.unit : "No stock kept for this part") + (short ? " – not enough!" : "");
           hint.style.color = short ? "#dc2626" : "";
         });
@@ -493,13 +572,59 @@
         if (excess > 0) { line("Money to pay back to the client", inr(excess), true); el("ik-refund-opts").hidden = false; }
         else { line("Money to pay back", "None. The client has paid " + inr(client.paid) + " and still owes " + inr(Math.max(newDue - client.paid, 0)) + "."); }
       }
+      // a replacement row: the old item and how many, the new item and how many, the price (0 = free) and the condition of the old one
+      function addReplaceRow(preset) {
+        function selectOf(cls, name, label) {
+          var s = document.createElement("select"); s.className = cls; s.name = name; s.innerHTML = '<option value="">' + label + '</option>';
+          var groups = {};
+          PARTS.forEach(function (p) { (groups[p.cat] = groups[p.cat] || []).push(p); });
+          Object.keys(groups).forEach(function (cat) { var g = document.createElement("optgroup"); g.label = cat; groups[cat].forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; g.appendChild(o); }); s.appendChild(g); });
+          return s;
+        }
+        function numberOf(cls, name, placeholder, step) { var n = document.createElement("input"); n.type = "number"; n.className = cls; n.name = name; n.min = "0"; n.step = step; n.placeholder = placeholder; return n; }
+        var row = document.createElement("div"); row.className = "ik-row ik-row-replace";
+        var oldSel = selectOf("r-old", "items[][replaces_item_id]", "Old item …"), oldQty = numberOf("r-oldqty", "items[][replaces_quantity]", "How many", "any");
+        var newSel = selectOf("r-part", "items[][catalog_item_id]", "New item …"), newQty = numberOf("r-qty", "items[][quantity]", "How many", "any");
+        var price = numberOf("r-price", "items[][price]", "0 = free", "0.01");
+        var cond = document.createElement("select"); cond.className = "r-cond"; cond.name = "items[][condition]";
+        cond.innerHTML = '<option value="damaged">Old item is faulty / damaged: not added to stock</option><option value="good">Old item is good: back to stock</option>';
+        var cells = [oldSel, oldQty, newSel, newQty].map(function (f) { var d = document.createElement("div"); d.appendChild(f); return d; });
+        fillSelect(oldSel, installedList() || [], blankLabel(true), true);
+        var hint = document.createElement("small"); hint.className = "r-hint ik-hint"; cells[2].appendChild(hint);
+        var oldHint = document.createElement("small"); oldHint.className = "r-oldhint ik-hint"; cells[0].appendChild(oldHint);
+        var remove = document.createElement("button"); remove.type = "button"; remove.className = "btn stop"; remove.textContent = "✕"; remove.title = "Remove";
+        remove.addEventListener("click", function () { row.remove(); if (!itemsBox.children.length) addReplaceRow(); updateItems(); });
+        var removeCell = document.createElement("div"); removeCell.appendChild(remove);
+        var more = document.createElement("div"); more.className = "r-more";
+        var priceBox = document.createElement("label"); priceBox.textContent = "Charge the client (₹ each) "; priceBox.appendChild(price);
+        var free = document.createElement("button"); free.type = "button"; free.className = "ik-tag"; free.textContent = "Free (warranty)";
+        var list = document.createElement("button"); list.type = "button"; list.className = "ik-tag"; list.textContent = "Price list";
+        free.addEventListener("click", function () { price.value = 0; updateItems(); });
+        list.addEventListener("click", function () { var p = partOf(newSel.value); if (p) { price.value = p.price; updateItems(); } });
+        var condBox = document.createElement("label"); condBox.textContent = "The old item is "; condBox.appendChild(cond);
+        more.appendChild(priceBox); more.appendChild(free); more.appendChild(list); more.appendChild(condBox);
+        cells.forEach(function (c) { row.appendChild(c); }); row.appendChild(removeCell); row.appendChild(more);
+        [oldSel, newSel, cond].forEach(function (f) { f.addEventListener("change", updateItems); });
+        [oldQty, newQty, price].forEach(function (f) { f.addEventListener("input", updateItems); });
+        itemsBox.appendChild(row);
+        if (preset) {
+          oldSel.value = preset.old || preset.replaces_item_id || ""; oldQty.value = preset.oldQty || preset.replaces_quantity || "";
+          newSel.value = preset.id || preset.catalog_item_id || ""; newQty.value = preset.qty || preset.quantity || "";
+          price.value = preset.price !== undefined && preset.price !== "" ? preset.price : "0";
+          if (preset.condition) cond.value = preset.condition;
+        } else { price.value = "0"; oldQty.value = "1"; newQty.value = "1"; }
+      }
       function addRow(preset) {
+        if (isReplace) { addReplaceRow(preset); return; }
         var row = document.createElement("div"); row.className = "ik-row" + (isExtra ? "" : " ik-row-return");
         var a = document.createElement("div"), b = document.createElement("div"), c = document.createElement("div"), d = document.createElement("div"), e = document.createElement("div");
         var select = document.createElement("select"); select.className = "r-part"; select.name = "items[][catalog_item_id]";
-        var groups = {}; select.innerHTML = '<option value="">Choose a part …</option>';
-        PARTS.forEach(function (p) { (groups[p.cat] = groups[p.cat] || []).push(p); });
-        Object.keys(groups).forEach(function (cat) { var g = document.createElement("optgroup"); g.label = cat; groups[cat].forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; g.appendChild(o); }); select.appendChild(g); });
+        if (TYPE === "item_return") { fillSelect(select, installedList() || [], blankLabel(false), true); }
+        else {
+          var groups = {}; select.innerHTML = '<option value="">Choose a part …</option>';
+          PARTS.forEach(function (p) { (groups[p.cat] = groups[p.cat] || []).push(p); });
+          Object.keys(groups).forEach(function (cat) { var g = document.createElement("optgroup"); g.label = cat; groups[cat].forEach(function (p) { var o = document.createElement("option"); o.value = p.id; o.textContent = p.name; g.appendChild(o); }); select.appendChild(g); });
+        }
         var hint = document.createElement("small"); hint.className = "r-hint ik-hint";
         a.appendChild(select); a.appendChild(hint);
         var qty = document.createElement("input"); qty.type = "number"; qty.className = "r-qty"; qty.name = "items[][quantity]"; qty.min = "0.01"; qty.step = "any"; qty.placeholder = "How many";
@@ -526,7 +651,7 @@
           if (!isExtra && (preset.condition)) row.querySelector(".r-cond").value = preset.condition;
         }
       }
-      function setRows(list) { itemsBox.innerHTML = ""; (list && list.length ? list : [null]).forEach(function (r) { addRow(r && { id: r.id || r.catalog_item_id, qty: r.qty || r.quantity, price: r.price, condition: r.condition }); }); updateItems(); }
+      function setRows(list) { itemsBox.innerHTML = ""; (list && list.length ? list : [null]).forEach(function (r) { addRow(r && { id: r.id || r.catalog_item_id, qty: r.qty || r.quantity, price: r.price, condition: r.condition, old: r.old || r.replaces_item_id, oldQty: r.oldQty || r.replaces_quantity }); }); updateItems(); }
       if (itemsBox) {
         el("ik-add-item").addEventListener("click", function () { addRow(); updateItems(); });
         setRows(SUBMITTED);
@@ -540,11 +665,10 @@
           if (!f.name || f.name === "authenticity_token" || f.name === "type" || f.name === "utf8" || f.type === "submit" || f.name.indexOf("items[") === 0) return;
           if (f.type === "radio") { if (f.checked) data[f.name] = f.value; } else if (f.type === "checkbox") { data[f.name] = f.checked ? f.value : ""; } else { data[f.name] = f.value; }
         });
-        if (itemsBox) data.__items = collectRows().map(function (r) { return { id: r.id, qty: r.qty, price: r.price, condition: r.condition }; });
+        if (itemsBox) data.__items = collectRows().map(function (r) { return { id: r.id, qty: r.qty, price: r.price, condition: r.condition, old: r.old ? r.old.id : "", oldQty: r.oldQty }; });
         return data;
       }
       function restore(data) {
-        if (itemsBox && data.__items) setRows(data.__items);
         Object.keys(data).forEach(function (name) {
           if (name === "__items") return;
           var fields = form.querySelectorAll('[name="' + name.replace(/"/g, '\\"') + '"]');
@@ -553,6 +677,7 @@
           });
         });
         if (picker) { var chosen = picker.items.filter(function (it) { return String(it.id) === picker.hidden.value; })[0]; if (chosen) picker.pick(chosen); }
+        if (itemsBox && data.__items) setRows(data.__items);       // after the client is chosen, so the item lists are filled
         form.querySelectorAll(".ik-chip input").forEach(function (r) { r.dataset.was = r.checked ? "1" : ""; });
         refresh();
       }
@@ -579,7 +704,7 @@
       });
       form.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); if (form.requestSubmit) form.requestSubmit(); } });
 
-      var go = el("ik-go"); go.textContent = { installation: "Create the installation request", site_visit: "Create the site visit request", technical_issue: "Plan the servicing visit", payment_return: "Send the payment return", extra_items: "Add the items to the bill", item_return: "Record the returned items" }[TYPE] || "Create";
+      var go = el("ik-go"); go.textContent = { installation: "Create the installation request", site_visit: "Create the site visit request", technical_issue: "Plan the servicing visit", payment_return: "Send the payment return", extra_items: "Create the task and give it to the person", item_return: "Create the task and give it to the person", item_replace: "Create the task and give it to the person" }[TYPE] || "Create";
       refresh();
     })();
   </script>

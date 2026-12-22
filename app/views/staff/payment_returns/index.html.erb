@@ -41,11 +41,11 @@
 
   <h2>Returned recently</h2>
   <div class="table-wrap"><table>
-    <tr><th>Returned</th><th>Client</th><th class="right">Amount</th><th>By</th><th>Reference</th></tr>
+    <tr><th>Returned</th><th>Client</th><th class="right">Amount</th><th>By</th><th>Reference</th><th>Bill</th></tr>
     <% @recent.each do |r| %>
-      <tr><td><%= l r.returned_on, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td><td class="right"><%= inr(r.amount) %></td><td><%= r.returned_by %></td><td><%= r.reference.presence || "—" %></td></tr>
+      <tr><td><%= l r.returned_on, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td><td class="right"><%= inr(r.amount) %></td><td><%= r.returned_by %></td><td><%= r.reference.presence || "—" %></td><td><%= link_to "🧾 Return bill", staff_payment_return_bill_path(r) %></td></tr>
     <% end %>
-    <% if @recent.empty? %><tr><td colspan="5" class="muted">No payment was returned yet.</td></tr><% end %>
+    <% if @recent.empty? %><tr><td colspan="6" class="muted">No payment was returned yet.</td></tr><% end %>
   </table></div>
 <% end %>
 
@@ -56,7 +56,7 @@
     <tr>
       <td><%= l r.created_at, format: "%d %b %Y" %></td><td><%= r.service_request.name %></td>
       <td class="right"><%= inr(r.amount) %></td><td><%= r.reason %></td>
-      <td><%= render "shared/flow_tracker", tracker: FlowTracker.for(r), compact: true %></td>
+      <td><%= render "shared/flow_tracker", tracker: FlowTracker.for(r), compact: true %><% if r.billable? %><br><%= link_to "🧾 Return bill", staff_payment_return_bill_path(r) %><% end %></td>
     </tr>
   <% end %>
   <% if @mine.empty? %><tr><td colspan="5" class="muted">You have not asked for a payment return.</td></tr><% end %>

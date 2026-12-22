@@ -18,6 +18,8 @@ class PaymentReturn < ApplicationRecord
   validate :not_more_than_was_paid, on: :create
 
   def service_request = payment.service_request
+  def billable? = status == "returned"                                                                  # the return bill exists once the money was given back
+  def bill_number = "RET-#{(returned_on || created_at).year}-#{id.to_s.rjust(4, '0')}"
   def status_label = STATUSES[status]
   def mode_label = MODES[mode]
 

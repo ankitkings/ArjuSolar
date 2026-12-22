@@ -66,6 +66,20 @@
     </div>
   <% end %>
 
+  <% returns = PaymentReturn.where(status: "returned").joins(:payment).where(payments: { service_request_id: r.id }).order(:returned_on).to_a %>
+  <% if returns.any? %>
+    <div class="pt-card">
+      <h3>Money returned to you</h3>
+      <table>
+        <tr><th>Date</th><th>Amount</th><th>How</th><th></th></tr>
+        <% returns.each do |x| %>
+          <tr><td><%= l x.returned_on, format: "%d %b %Y" %></td><td><b><%= inr(x.amount) %></b></td><td><%= x.mode_label %></td>
+              <td><%= link_to "Return bill", portal_return_bill_path(x), class: "pt-btn blue", target: "_blank", rel: "noopener" %></td></tr>
+        <% end %>
+      </table>
+    </div>
+  <% end %>
+
   <% if @installation %>
     <div class="pt-card">
       <h3>Your solar system</h3>

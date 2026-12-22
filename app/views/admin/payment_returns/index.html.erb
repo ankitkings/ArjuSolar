@@ -19,7 +19,7 @@
       <td class="right"><b><%= inr(r.amount) %></b><br><span class="muted small"><%= r.mode_label %></span></td>
       <td><%= r.requester_name %></td>
       <td><%= r.reason %></td>
-      <td><%= render "shared/flow_tracker", tracker: FlowTracker.for(r), compact: true %>
+      <td><%= render "shared/flow_tracker", tracker: FlowTracker.for(r), compact: true %><% if r.billable? %><%= link_to "🧾 Return bill", admin_payment_return_bill_path(r) %><br><% end %>
         <span class="muted small"><%= r.status_label %><% if r.status == "returned" %> · <%= l r.returned_on, format: "%d %b %Y" %><%= " · by #{r.returned_by}" if r.returned_by.present? %><%= " · ref #{r.reference}" if r.reference.present? %><% end %><%= " · #{r.decision_note}" if r.decision_note.present? %></span></td>
       <td>
         <% if r.status == "returned" %>

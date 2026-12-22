@@ -3,10 +3,10 @@
 #   extra_items : needed items listed -> items collected from the stock -> fitted at the site: the parts leave the stock and the price goes on the bill
 #   item_return : items to take back listed -> collected from the client -> received at the store: good items go back to the stock, the bill goes down, money is paid back
 class WorkOrder < ApplicationRecord
-  KINDS = { "extra_items" => "Extra items at a site", "item_return" => "Item returned by a client" }.freeze
-  ICONS = { "extra_items" => "🧰", "item_return" => "↩️" }.freeze
-  FIRST_STEP = { "extra_items" => "Items collected from the stock", "item_return" => "Collected from the client" }.freeze
-  LAST_STEP = { "extra_items" => "Fitted at the site and put on the bill", "item_return" => "Received at the store and settled" }.freeze
+  KINDS = { "extra_items" => "Extra items added later", "item_return" => "Item returned by a client", "item_replace" => "Item replacement" }.freeze
+  ICONS = { "extra_items" => "🧰", "item_return" => "↩️", "item_replace" => "🔄" }.freeze
+  FIRST_STEP = { "extra_items" => "Items collected from the stock", "item_return" => "Collected from the client", "item_replace" => "New items collected from the stock" }.freeze
+  LAST_STEP = { "extra_items" => "Fitted at the site and put on the bill", "item_return" => "Received at the store and settled", "item_replace" => "Old item taken back, new item fitted and settled" }.freeze
 
   belongs_to :service_request
   belongs_to :assignee, class_name: "TeamMember"
@@ -23,7 +23,7 @@ class WorkOrder < ApplicationRecord
     transaction do
       order = new(kind: kind, service_request: request, assignee: assignee, creator_name: creator[:name], creator_kind: creator[:kind], creator_id: creator[:id],
                   note: note.to_s.strip.first(300).presence, give_back: give_back, refund_mode: refund_mode)
-      rows.each { |item, qty, price, condition| order.items.build(catalog_item: item, quantity: qty, unit_price: price, condition: condition) }
+      rows.each { |item, qty, price, condition, old_item, old_qty| order.items.build(catalog_item: item, quantity: qty, unit_price: price, condition: condition, replaces_item: old_item, replaces_quantity: old_qty) }
       order.save!
       order.log!("Task created by #{creator[:name]} and assigned to #{assignee.name}. #{order.needed_text}", creator[:name])
       order
@@ -33,10 +33,12 @@ class WorkOrder < ApplicationRecord
   def kind_label = KINDS[kind]
   def icon = ICONS[kind]
   def extra? = kind == "extra_items"
+  def replace? = kind == "item_replace"
+  def needs_stock? = extra? || replace?       # the items leave the stock
   def active? = %w[assigned collected].include?(status)
   def done? = status == "done"
   def cancelled? = status == "cancelled"
-  def needed_text = "#{extra? ? 'Items needed' : 'Items to take back'}: #{items.map(&:to_s).to_sentence}."
+  def needed_text = "#{extra? ? 'Items needed' : (replace? ? 'To replace' : 'Items to take back')}: #{items.map(&:to_s).to_sentence}."
 
   # what must be done next
   def next_action
@@ -47,7 +49,7 @@ class WorkOrder < ApplicationRecord
   end
 
   def short_items
-    return [] unless extra?
+    return [] unless needs_stock?
     items.select { |i| i.catalog_item.tracks_stock? && i.catalog_item.available_quantity < i.quantity }
   end
 
@@ -71,10 +73,15 @@ class WorkOrder < ApplicationRecord
   def finish!(by:, confirmed: nil)
     raise ArgumentError, "Do the first step before this one." unless status == "collected"
     transaction do
-      list = (confirmed.presence || items.map { |i| [i, i.quantity, i.unit_price, i.condition] }).select { |_, qty, _, _| qty.to_d.positive? }
+      list = (confirmed.presence || items.map { |i| [i, i.quantity, i.unit_price, i.condition, i.replaces_quantity] }).select { |_, qty, _, _| qty.to_d.positive? }
       raise ArgumentError, "Nothing is left to settle: every quantity is empty." if list.empty?
 
-      if extra?
+      if replace?
+        changes = SiteItemChange.replace_items!(request: service_request, by: by, note: note,
+                                                rows: list.map { |i, qty, price, condition, old_qty| [i.replaces_item, (old_qty.presence || i.replaces_quantity || 1).to_d, condition || "damaged", i.catalog_item, qty.to_d, price || 0] })
+        charged = changes.select { |c| c.kind == "added" }.sum(&:total)
+        summary = "#{items.map(&:to_s).to_sentence} replaced. #{charged.positive? ? "#{Rupees.display(charged)} went on the client's bill." : 'No charge (free replacement).'}"
+      elsif extra?
         changes = SiteItemChange.add_items!(request: service_request, rows: list.map { |i, qty, price, _| [i.catalog_item, qty.to_d, price || i.catalog_item.unit_price] }, by: by, note: note)
         summary = "#{changes.map(&:to_s).to_sentence} fitted. #{Rupees.display(changes.sum(&:total))} went on the client's bill and the parts left the stock."
       else
