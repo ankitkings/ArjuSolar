@@ -4,10 +4,11 @@
 # Both belong to the client's job, so they show on the client's account, on the bill and in the client portal.
 class SiteItemChange < ApplicationRecord
   KINDS = { "added" => "Extra item added", "returned" => "Item returned" }.freeze
-  CONDITIONS = { "good" => "Good: back to stock", "damaged" => "Damaged: not added to stock" }.freeze
+  CONDITIONS = { "good" => "Good: back to stock", "damaged" => "Damaged / faulty: not added to stock" }.freeze
 
   belongs_to :service_request
   belongs_to :catalog_item
+  belongs_to :replaces_item, class_name: "CatalogItem", optional: true   # a fitted item that replaced another one
 
   scope :added, -> { where(kind: "added") }
   scope :returned, -> { where(kind: "returned") }
@@ -45,6 +46,45 @@ class SiteItemChange < ApplicationRecord
       request.updates.create!(status: request.status, progress: request.progress,
                               note: "Extra items added at the site by #{by}: #{changes.map(&:to_s).to_sentence}. #{Rupees.display(total)} was added to the client's bill (now #{Rupees.display(payment.amount_due)})." \
                                     "#{" #{note.to_s.strip}" if note.present?}")
+      changes
+    end
+  end
+
+  # Replacements. rows: [[old_item, old_qty, old_condition, new_item, new_qty, price_each], ...]
+  # the new items leave the stock; an old item in good condition goes back into the stock, a damaged or faulty one is only recorded;
+  # a price of 0 means free (a warranty replacement), a price above 0 goes on the client's bill
+  def self.replace_items!(request:, rows:, by:, note: nil)
+    charge = rows.sum { |_, _, _, _, new_qty, price| new_qty.to_d * price.to_d }
+    payment = request.payment
+    raise ArgumentError, "This client has no bill amount yet, so a paid replacement cannot be added to it. Make it free, or add it to the quotation." if charge.positive? && !payment&.amount_due
+
+    rows.each do |_, _, _, new_item, new_qty, _|
+      next unless new_item.tracks_stock?
+      free = new_item.available_quantity
+      raise ArgumentError, "#{new_item.name}: only #{format('%g', [free, 0].max)} #{new_item.unit} in stock, but #{format('%g', new_qty)} are needed. Receive stock first." if free < new_qty
+    end
+
+    transaction do
+      changes = []
+      rows.each do |old_item, old_qty, condition, new_item, new_qty, price|
+        new_item.add_stock!(-new_qty, kind: "used", note: "Fitted in place of #{old_item.name} at #{request.name}'s site (request ##{request.id})", request: request) if new_item.tracks_stock?
+        old_item.add_stock!(old_qty, kind: "received", note: "Taken back from #{request.name}, replaced by #{new_item.name} (request ##{request.id})", request: request) if condition == "good" && old_item.tracks_stock?
+        changes << create!(service_request: request, catalog_item: old_item, kind: "returned", quantity: old_qty, unit_price: 0, unit_cost: old_item.cost_price, condition: condition,
+                           happened_on: Date.current, note: ["Replaced by #{new_item.name}", note.to_s.strip.presence].compact.join(". "), creator_name: by)
+        changes << create!(service_request: request, catalog_item: new_item, replaces_item: old_item, kind: "added", quantity: new_qty, unit_price: price, unit_cost: new_item.cost_price,
+                           happened_on: Date.current, note: ["Replaces #{old_item.name}", note.to_s.strip.presence].compact.join(". "), creator_name: by)
+      end
+      if charge.positive?
+        payment.update!(amount_due: payment.amount_due + charge)
+        payment.refresh_status!
+      end
+      pairs = rows.map { |old_item, old_qty, _, new_item, new_qty, _| "#{format('%g', old_qty)} × #{old_item.name} → #{format('%g', new_qty)} × #{new_item.name}" }
+      text = "Items replaced at the site by #{by}: #{pairs.to_sentence}. "
+      text += charge.positive? ? "#{Rupees.display(charge)} was added to the client's bill. " : "No charge (free replacement). "
+      back = rows.select { |old_item, _, cond, _, _, _| cond == "good" && old_item.tracks_stock? }
+      text += back.any? ? "The old items in good condition are back in the stock. " : "The old items were not added to the stock. "
+      text += note.to_s.strip if note.present?
+      request.updates.create!(status: request.status, progress: request.progress, note: text.strip)
       changes
     end
   end

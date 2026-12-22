@@ -1,7 +1,7 @@
 # Who can be given a task: the people who usually do it first, with how busy they are today
 class AssigneeOptions
-  USUAL = { "extra_items" => %w[installation daily_servicing], "item_return" => %w[installation daily_servicing], "payment_return" => %w[cashier] }.freeze
-  HINT = { "extra_items" => "Installation Team or Daily Servicing", "item_return" => "Installation Team or Daily Servicing", "payment_return" => "the Cashier Department" }.freeze
+  USUAL = { "extra_items" => %w[installation daily_servicing], "item_return" => %w[installation daily_servicing], "item_replace" => %w[installation daily_servicing], "payment_return" => %w[cashier] }.freeze
+  HINT = { "extra_items" => "Installation Team or Daily Servicing", "item_return" => "Installation Team or Daily Servicing", "item_replace" => "Installation Team or Daily Servicing", "payment_return" => "the Cashier Department" }.freeze
   Option = Struct.new(:member, :label, :usual, :suggested, keyword_init: true)
 
   def self.for(kind)

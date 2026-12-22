@@ -61,8 +61,8 @@
         <table>
           <tr><th>#</th><th>Extra item</th><th>Added on</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
           <% bill.extra_changes.each_with_index do |c, i| %>
-            <tr><td><%= i + 1 %></td><td><%= c.catalog_item.name %><% if c.note.present? %><small class="fine"><%= c.note %></small><% end %></td><td><%= l c.happened_on, format: "%d %b %Y" %></td>
-                <td class="r"><%= format("%g", c.quantity.to_f) %> <%= c.catalog_item.unit %></td><td class="r"><%= inr(c.unit_price) %></td><td class="r"><%= inr(c.total) %></td></tr>
+            <tr><td><%= i + 1 %></td><td><%= c.catalog_item.name %><% if c.replaces_item %><small class="fine">replaces <%= c.replaces_item.name %></small><% end %><% if c.note.present? && !c.replaces_item %><small class="fine"><%= c.note %></small><% end %></td><td><%= l c.happened_on, format: "%d %b %Y" %></td>
+                <td class="r"><%= format("%g", c.quantity.to_f) %> <%= c.catalog_item.unit %></td><td class="r"><%= c.unit_price.to_d.zero? ? "free" : inr(c.unit_price) %></td><td class="r"><%= c.unit_price.to_d.zero? ? "—" : inr(c.total) %></td></tr>
           <% end %>
           <tr><td colspan="5" class="r"><b>Extra items total</b></td><td class="r"><b><%= inr(bill.extra_total) %></b></td></tr>
         </table>

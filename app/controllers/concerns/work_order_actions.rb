@@ -33,7 +33,7 @@ module WorkOrderActions
     return nil if sent.empty?
     order.items.map do |item|
       row = sent[item.id.to_s] || {}
-      [item, row["quantity"].to_s.to_d, (row["price"].to_s.strip.present? ? row["price"].to_s.to_d : nil), row["condition"].to_s.presence_in(SiteItemChange::CONDITIONS.keys)]
+      [item, row["quantity"].to_s.to_d, (row["price"].to_s.strip.present? ? row["price"].to_s.to_d : nil), row["condition"].to_s.presence_in(SiteItemChange::CONDITIONS.keys), (row["old_quantity"].to_s.strip.present? ? row["old_quantity"].to_s.to_d : nil)]
     end
   end
 

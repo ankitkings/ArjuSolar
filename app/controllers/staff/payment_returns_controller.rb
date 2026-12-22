@@ -16,7 +16,7 @@ module Staff
       ret = PaymentReturn.find(params[:id])
       day = (Date.iso8601(params[:returned_on].to_s) rescue nil) || Date.current
       ret.mark_returned!(by: current_staff.name, reference: params[:reference], on: [day, Date.current].min, mode: params[:mode])
-      redirect_to staff_payment_returns_path, notice: "#{helpers.inr(ret.amount)} returned to #{ret.service_request.name}. Thank you!"
+      redirect_to staff_payment_return_bill_path(ret), notice: "#{helpers.inr(ret.amount)} returned to #{ret.service_request.name}. Here is the return bill: print it for the client to sign."
     rescue ArgumentError, ActiveRecord::RecordInvalid => e
       redirect_to staff_payment_returns_path, alert: e.message
     end

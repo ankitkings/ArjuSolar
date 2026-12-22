@@ -18,6 +18,7 @@ Rails.application.routes.draw do
   get    "portal/password/set/:token", to: "portal/passwords#edit", as: :portal_set_password, constraints: { token: /[^\/]+/ }
   patch  "portal/password/set/:token", to: "portal/passwords#update", constraints: { token: /[^\/]+/ }
   get    "portal", to: "portal/dashboard#show", as: :portal_root
+  get    "portal/returns/:id/bill", to: "portal/return_bills#show", as: :portal_return_bill
   get    "portal/account", to: "portal/accounts#show", as: :portal_account
   patch  "portal/account", to: "portal/accounts#update"
   patch  "portal/account/password", to: "portal/accounts#change_password", as: :portal_change_password
@@ -42,6 +43,7 @@ Rails.application.routes.draw do
     post "requests", to: "requests#create", as: :requests
     get "payment_returns", to: "payment_returns#index"
     post "payment_returns/:id/returned", to: "payment_returns#returned", as: :returned_payment_return
+    get "payment_returns/:id/bill", to: "return_bills#show", as: :payment_return_bill
     resources :work_orders, only: %i[index show] do
       member do
         post :collect
@@ -108,6 +110,7 @@ Rails.application.routes.draw do
     get "new_request", to: "new_requests#new", as: :new_request
     get "new_request/lookup", to: "new_requests#lookup", as: :lookup_new_request
     post "new_request", to: "new_requests#create", as: :create_request
+    get "payment_returns/:id/bill", to: "return_bills#show", as: :payment_return_bill
     resources :payment_returns, only: :index do
       member do
         post :approve

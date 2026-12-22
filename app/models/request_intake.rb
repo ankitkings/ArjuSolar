@@ -5,15 +5,21 @@
 #   payment_return  - money to be given back to a client (the admin approves it)
 class RequestIntake
   TYPES = { "installation" => "Installation", "site_visit" => "Site visit", "technical_issue" => "Technical issue / change", "payment_return" => "Payment return",
-            "extra_items" => "Extra items at a site", "item_return" => "Item returned by a client" }.freeze
-  ICONS = { "installation" => "☀️", "site_visit" => "📍", "technical_issue" => "🛠️", "payment_return" => "💸", "extra_items" => "🧰", "item_return" => "↩️" }.freeze
+            "extra_items" => "Extra items added later", "item_return" => "Item returned by a client", "item_replace" => "Item replacement" }.freeze
+  ICONS = { "installation" => "☀️", "site_visit" => "📍", "technical_issue" => "🛠️", "payment_return" => "💸", "extra_items" => "🧰", "item_return" => "↩️", "item_replace" => "🔄" }.freeze
   INFO = {
     "installation" => "A client wants solar. The request starts normally and the office calls the client first.",
     "site_visit" => "A client wants a site visit. The request starts at the Site visit stage.",
     "technical_issue" => "A problem or a change at an installed system. A servicing visit is planned.",
-    "payment_return" => "Give money back to a client. The admin has to approve it.",
-    "extra_items" => "Items fitted at a client's site later. They leave the stock and are added to the client's bill.",
-    "item_return" => "Items taken back from a client. They go back into the stock and are kept on the client's account."
+    "payment_return" => "Give money back to a client. The admin approves or rejects it, then the cashier returns the money.",
+    "extra_items" => "After the installation, something more has to be fitted at the client's site that was not in the quotation. The parts leave the stock and their price is added to the client's bill.",
+    "item_return" => "The client gives an item back. It goes back into the stock, the client's bill goes down by its value, and money already paid is returned.",
+    "item_replace" => "An item at the client's site is swapped for another one (for example a faulty inverter). The new item leaves the stock, the old one is taken back, and it is free (warranty) or charged."
+  }.freeze
+  EXAMPLES = {
+    "extra_items" => "For example: 20 m more cable, 4 extra MC4 connectors, an additional earthing kit, a second battery.",
+    "item_return" => "For example: the client does not want the extra battery we delivered.",
+    "item_replace" => "For example: the inverter stopped working and is replaced by a new one under warranty."
   }.freeze
 
   Result = Struct.new(:errors, :message, :service_request, :payment_return, :work_order, :mine, keyword_init: true) do
@@ -34,7 +40,7 @@ class RequestIntake
     when "installation", "site_visit" then new_request(type, params)
     when "technical_issue" then technical_issue(params)
     when "payment_return" then payment_return(params)
-    when "extra_items", "item_return" then site_items(type, params)
+    when "extra_items", "item_return", "item_replace" then site_items(type, params)
     else Result.new(errors: ["Choose what you want to create."])
     end
   end
@@ -122,7 +128,9 @@ class RequestIntake
       qty = row[:quantity].to_s.to_d
       next unless item && qty.positive?
       price = row[:price].to_s.strip.present? ? row[:price].to_s.to_d : nil     # empty: the price the client paid
-      [item, qty, price, row[:condition].to_s.presence_in(SiteItemChange::CONDITIONS.keys) || "good"]
+      old_item = CatalogItem.find_by(id: row[:replaces_item_id])                  # replacements: the old item and how many of it
+      old_qty = row[:replaces_quantity].to_s.to_d
+      [item, qty, price, row[:condition].to_s.presence_in(SiteItemChange::CONDITIONS.keys) || (old_item ? "damaged" : "good"), old_item, (old_qty.positive? ? old_qty : nil)]
     end
   end
 
@@ -136,14 +144,28 @@ class RequestIntake
     errors << "Add at least one item with a quantity." if rows.empty?
     errors << "A price cannot be negative." if rows.any? { |_, _, price, _| price&.negative? }
     errors << "Choose who does this task." unless assignee
+    errors << "Choose the old item and the new item in every row, and how many of the old one." if type == "item_replace" && rows.any? { |_, _, _, _, old_item, old_qty| old_item.nil? || old_qty.nil? }
     errors << "This client has no bill amount yet, so extra items cannot be added to it. Add them to the quotation instead." if type == "extra_items" && request && !request.payment&.amount_due
+    errors << "This client has no bill amount yet, so a paid replacement cannot be added to it. Make it free (price 0), or add it to the quotation." if type == "item_replace" && request && !request.payment&.amount_due && rows.any? { |_, _, price, _| price.to_d.positive? }
+    if request && %w[item_return item_replace].include?(type)    # only what is installed at this client can be taken back or replaced
+      info = InstalledItems.for_request(request)
+      if info[:known]
+        rows.each do |item, qty, _, _, old_item, old_qty|
+          target, wanted = type == "item_return" ? [item, qty] : [old_item, old_qty]
+          next unless target
+          have = (info[:items][target.id]&.quantity || 0).to_d
+          next unless wanted.to_d > have
+          errors << (have.positive? ? "#{target.name}: only #{format('%g', have)} installed at this client now (the rest was already taken back or is in another task)." : "#{target.name} is not installed at this client.")
+        end
+      end
+    end
     return Result.new(errors: errors) if errors.any?
 
     order = WorkOrder.create_for!(
       kind: type, request: request, assignee: assignee, note: params[:note],
       creator: { name: name, kind: (admin? ? "admin" : "staff"), id: @creator.id },
       give_back: params[:give_back] != "0", refund_mode: params[:mode].to_s.presence_in(PaymentReturn::MODES.keys) || "bank_transfer",
-      rows: rows.map { |item, qty, price, condition| [item, qty, (type == "extra_items" ? (price || item.unit_price) : price), (type == "item_return" ? condition : nil)] }
+      rows: rows.map { |item, qty, price, condition, old_item, old_qty| [item, qty, (type == "extra_items" ? (price || item.unit_price) : (type == "item_replace" ? (price || 0) : price)), (type == "extra_items" ? nil : condition), old_item, old_qty] }
     )
     message = "Task ##{order.id} created and given to #{assignee.name} (#{assignee.department_label}). #{order.needed_text}"
     message += " ⚠ Stock is short for #{order.short_items.map { |i| i.catalog_item.name }.to_sentence}: order the parts before the items are collected." if order.short_items.any?
