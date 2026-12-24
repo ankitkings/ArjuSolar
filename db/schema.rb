@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_01_40_000000) do
+ActiveRecord::Schema[7.1].define(version: 2026_01_41_000000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -84,6 +84,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_40_000000) do
     t.decimal "min_stock", precision: 10, scale: 2, default: "0.0", null: false
     t.decimal "cost_price", precision: 10, scale: 2, default: "0.0", null: false
     t.decimal "margin", precision: 10, scale: 2, default: "0.0", null: false
+    t.integer "warranty_months"
     t.index ["category", "name"], name: "index_catalog_items_on_category_and_name"
   end
 
@@ -695,6 +696,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_01_40_000000) do
     t.datetime "updated_at", null: false
     t.bigint "replaces_item_id"
     t.decimal "replaces_quantity", precision: 10, scale: 2
+    t.boolean "charge_anyway", default: false, null: false
     t.index ["catalog_item_id"], name: "index_work_order_items_on_catalog_item_id"
     t.index ["work_order_id"], name: "index_work_order_items_on_work_order_id"
   end

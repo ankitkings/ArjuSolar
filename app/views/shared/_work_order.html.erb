@@ -1,5 +1,6 @@
 <%# locals: order, actor ("admin"/"staff"), can_act, collect_path, complete_path, reassign_path (admin), cancel_path (admin), back_path %>
 <% tracker = FlowTracker.for(order) %>
+<% winfo = order.replace? ? InstalledItems.for_request(order.service_request) : nil %>
 <% req = order.service_request %>
 <p><%= link_to "← Back", back_path %></p>
 <h1><%= order.icon %> <%= order.kind_label %> <span class="muted" style="font-size:1rem">· task #<%= order.id %></span></h1>
@@ -30,14 +31,15 @@
       <%= form_with url: complete_path, method: :post do %>
         <% if order.replace? %>
           <div class="table-wrap"><table>
-            <tr><th>Old item (taken back)</th><th>How many</th><th>New item (fitted)</th><th>How many</th><th>Charge (₹ each, 0 = free)</th><th>The old item is</th></tr>
+            <tr><th>Old item (taken back)</th><th>How many</th><th>New item (fitted)</th><th>How many</th><th>Charge (₹ each)</th><th>The old item is</th></tr>
             <% order.items.each do |i| %>
               <tr>
                 <td><b><%= i.replaces_item&.name %></b></td>
                 <td><%= number_field_tag "rows[#{i.id}][old_quantity]", format("%g", i.replaces_quantity || 1), min: 0, step: "any", style: "width:90px" %></td>
                 <td><b><%= i.catalog_item.name %></b></td>
                 <td><%= number_field_tag "rows[#{i.id}][quantity]", format("%g", i.quantity), min: 0, step: "any", style: "width:90px" %></td>
-                <td><%= number_field_tag "rows[#{i.id}][price]", format("%g", i.unit_price || 0), min: 0, step: "0.01", style: "width:110px" %></td>
+                <% since = winfo[:since][i.replaces_item_id]; covered = i.replaces_item && ItemWarranty.active?(i.replaces_item, since) %>
+                <td><b><%= covered && !i.charge_anyway ? "Free" : inr(i.unit_price || i.catalog_item.unit_price) %></b><br><span class="muted small"><%= i.replaces_item ? ItemWarranty.label(i.replaces_item, since) : "" %><%= " · charged anyway" if i.charge_anyway %></span></td>
                 <td><%= select_tag "rows[#{i.id}][condition]", options_for_select(SiteItemChange::CONDITIONS.map { |k, label| [label, k] }, i.condition || "damaged") %></td>
               </tr>
             <% end %>
@@ -72,7 +74,8 @@
       <tr>
         <td><b><%= i.replaces_item&.name %></b><br><span class="muted small"><%= format("%g", i.replaces_quantity || 1) %> <%= i.replaces_item&.unit %></span></td>
         <td><b><%= item.name %></b><br><span class="muted small"><%= format("%g", i.quantity) %> <%= item.unit %></span></td>
-        <td class="right"><%= i.unit_price.to_d.positive? ? "#{inr(i.unit_price)} each" : "Free (warranty)" %></td>
+        <% since = winfo[:since][i.replaces_item_id] %>
+        <td class="right"><%= i.unit_price.to_d.positive? ? "#{inr(i.unit_price)} each" : "Free (warranty)" %><br><span class="muted small"><%= i.replaces_item ? ItemWarranty.label(i.replaces_item, since) : "" %><%= " · charged anyway" if i.charge_anyway %></span></td>
         <td><%= i.condition == "good" ? "good: back to stock" : "faulty / damaged: not added to stock" %></td>
         <td><%= free.nil? ? "—" : "#{format('%g', free)} #{item.unit}" %><%= " ⚠ short" if free && free < i.quantity && order.active? %></td>
       </tr>

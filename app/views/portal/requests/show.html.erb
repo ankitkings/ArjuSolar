@@ -82,6 +82,14 @@
 
   <% if @installation %>
     <div class="pt-card">
+      <h3>🛡️ Warranty of your items</h3>
+      <p class="muted">While an item is in its warranty, it is replaced free of charge.</p>
+      <%= render "shared/item_warranty_panel", request: r %>
+    </div>
+  <% end %>
+
+  <% if @installation %>
+    <div class="pt-card">
       <h3>Your solar system</h3>
       <p>☀️ <b><%= format("%g", @installation.capacity_kw.to_f) %> kW</b><%= " · #{@installation.panel_count} panels" if @installation.panel_count %><%= " · #{@installation.panel_brand}" if @installation.panel_brand.present? %><%= " · inverter #{@installation.inverter_model}" if @installation.inverter_model.present? %></p>
       <p class="pt-muted">Installed on <%= l @installation.installed_on, format: "%d %b %Y" %><%= " at #{@installation.site_address}" if @installation.site_address.present? %></p>

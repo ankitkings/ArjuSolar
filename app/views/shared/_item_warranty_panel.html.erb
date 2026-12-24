@@ -1,0 +1,26 @@
+<%# locals: request -- the warranty of every installed item of one client %>
+<% info = InstalledItems.for_request(request) %>
+<% catalog = CatalogItem.where(id: info[:items].keys).index_by(&:id) %>
+<% rows = info[:items].filter_map { |cid, e| c = catalog[cid]; c && [c, e] }.sort_by { |c, _| [c.category.to_s, c.name] } %>
+<% if rows.empty? %>
+  <p class="muted small" style="margin:0"><%= info[:known] ? "Nothing is installed at this site any more." : "There is no list of installed items for this client." %></p>
+<% else %>
+  <div class="table-wrap"><table data-no-paginate>
+    <tr><th>Item</th><th class="right">Qty</th><th>Fitted on</th><th>Warranty</th><th>Valid until</th><th>Status</th></tr>
+    <% rows.each do |c, e| %>
+      <% months = ItemWarranty.months(c); ends = ItemWarranty.ends_on(c, e.since); live = ItemWarranty.active?(c, e.since) %>
+      <tr>
+        <td><b><%= c.name %></b><br><span class="muted small"><%= c.category_label %></span></td>
+        <td class="right"><%= format("%g", e.quantity.to_f) %> <%= c.unit %></td>
+        <td><%= e.since ? e.since.strftime("%d %b %Y") : "—" %></td>
+        <td><%= months.zero? ? "none" : (months % 12 == 0 ? "#{months / 12} #{'year'.pluralize(months / 12)}" : "#{months} months") %></td>
+        <td><%= ends ? ends.strftime("%d %b %Y") : "—" %></td>
+        <td>
+          <% if months.zero? %><span class="badge cancelled">No warranty</span>
+          <% elsif live %><span class="badge completed">🛡️ In warranty</span><br><span class="muted small"><%= ItemWarranty.time_left_text(c, e.since) %> · replaced free</span>
+          <% else %><span class="badge pending">Out of warranty</span><br><span class="muted small">a replacement is charged</span><% end %>
+        </td>
+      </tr>
+    <% end %>
+  </table></div>
+<% end %>
