@@ -234,7 +234,7 @@
       installed.zip(@installed).each do |h, r|
         info = @installed_items[r.id]
         h[:known] = info[:known]
-        h[:items] = info[:items].filter_map { |cid, e| c = catalog[cid]; c && { id: cid, name: c.name, cat: c.category_label, unit: c.unit, qty: e.quantity.to_f, price: (e.price || c.unit_price).to_f } }.sort_by { |x| [x[:cat], x[:name]] }
+        h[:items] = info[:items].filter_map { |cid, e| c = catalog[cid]; c && { id: cid, name: c.name, cat: c.category_label, unit: c.unit, qty: e.quantity.to_f, price: (e.price || c.unit_price).to_f, active: ItemWarranty.active?(c, e.since), warr: ItemWarranty.label(c, e.since) } }.sort_by { |x| [x[:cat], x[:name]] }
       end
     end
     if @type == "item_return"
@@ -267,6 +267,7 @@
       var TYPE = form.dataset.type, LOOKUP = form.dataset.lookup;
       var INSTALLED = <%= raw json_escape(installed.to_json) %>, PAYMENTS = <%= raw json_escape(payments.to_json) %>;
       var SERVER_ERROR = <%= @error ? "true" : "false" %>;
+      var IS_ADMIN = <%= actor == "admin" ? "true" : "false" %>;
       var PARTS = <%= raw json_escape(parts.to_json) %>, SUBMITTED = <%= raw json_escape(submitted.to_json) %>;
 
       // <pure>
@@ -478,7 +479,7 @@
           var g = document.createElement("optgroup"); g.label = cat;
           groups[cat].forEach(function (p) {
             var o = document.createElement("option"); o.value = p.id;
-            o.textContent = p.name + (withQty && p.qty !== null && p.qty !== undefined ? "  (installed: " + p.qty + " " + p.unit + ")" : "");
+            o.textContent = p.name + (withQty && p.qty !== null && p.qty !== undefined ? "  (installed: " + p.qty + " " + p.unit + ")" : "") + (withQty && p.warr ? "  · " + p.warr : "");
             g.appendChild(o);
           });
           select.appendChild(g);
@@ -516,6 +517,7 @@
         el("ik-items-total").textContent = !ok ? "" : (isReplace ? (total > 0 ? "Charged to the client: " + inr(total) : "Free replacement: nothing is charged.") : isExtra ? "Added to the client's bill: " + inr(total) : "Value of the returned items: " + inr(total) + " · " + back + " of " + rows.filter(function (r) { return r.part && r.qty > 0; }).length + " go back into the stock.");
         Array.prototype.forEach.call(itemsBox.querySelectorAll(".ik-row"), function (row, i) {
           var r = rows[i], hint = row.querySelector(".r-hint");
+          if (row._warranty) row._warranty();
           if (isReplace) {            // the old item: how many are installed
             var oh = row.querySelector(".r-oldhint"), oi = r.old ? installedQty(r.old.id) : null;
             oh.textContent = r.old && oi !== null ? "Installed: " + oi + " " + r.old.unit + (r.oldQty > oi ? " – only " + oi + " installed!" : "") : "";
@@ -597,22 +599,48 @@
         var removeCell = document.createElement("div"); removeCell.appendChild(remove);
         var more = document.createElement("div"); more.className = "r-more";
         var priceBox = document.createElement("label"); priceBox.textContent = "Charge the client (₹ each) "; priceBox.appendChild(price);
-        var free = document.createElement("button"); free.type = "button"; free.className = "ik-tag"; free.textContent = "Free (warranty)";
+        var free = document.createElement("button"); free.type = "button"; free.className = "ik-tag"; free.textContent = "Free"; if (!IS_ADMIN) free.style.display = "none";
         var list = document.createElement("button"); list.type = "button"; list.className = "ik-tag"; list.textContent = "Price list";
         free.addEventListener("click", function () { price.value = 0; updateItems(); });
         list.addEventListener("click", function () { var p = partOf(newSel.value); if (p) { price.value = p.price; updateItems(); } });
         var condBox = document.createElement("label"); condBox.textContent = "The old item is "; condBox.appendChild(cond);
-        more.appendChild(priceBox); more.appendChild(free); more.appendChild(list); more.appendChild(condBox);
+        // the warranty of the old item decides: inside it the replacement is free (only the admin can charge anyway), outside it the client pays
+        var chargeInput = document.createElement("input"); chargeInput.type = "hidden"; chargeInput.name = "items[][charge]"; chargeInput.value = "0";
+        var warrNote = document.createElement("small"); warrNote.className = "r-warr"; warrNote.style.cssText = "flex-basis:100%;font-weight:700";
+        var overrideBox = null, overrideCheck = null;
+        if (IS_ADMIN) {
+          overrideBox = document.createElement("label"); overrideBox.hidden = true;
+          overrideCheck = document.createElement("input"); overrideCheck.type = "checkbox";
+          overrideBox.appendChild(overrideCheck); overrideBox.appendChild(document.createTextNode(" The warranty does not cover this: charge the client"));
+          overrideCheck.addEventListener("change", function () { chargeInput.value = overrideCheck.checked ? "1" : "0"; applyWarranty(); updateItems(); });
+        }
+        function applyWarranty() {
+          var hit = (installedList() || []).filter(function (x) { return String(x.id) === String(oldSel.value); })[0] || null;
+          var known = hit && hit.warr !== undefined, covered = !!(hit && hit.active), override = chargeInput.value === "1";
+          if (overrideBox) overrideBox.hidden = !covered;
+          if (!known) { warrNote.textContent = hit ? "The warranty of this item is not known: the client pays unless the admin decides otherwise." : ""; price.readOnly = false; return; }
+          warrNote.textContent = (covered ? "🛡️ " : "") + hit.warr + (covered ? (override ? " – charged: not covered" : " – replaced free of charge") : " – the client pays");
+          warrNote.style.color = covered && !override ? "#15803d" : "#b45309";
+          if (covered && !override) { price.value = 0; price.readOnly = true; price.dataset.manual = ""; price.dataset.auto = ""; return; }
+          price.readOnly = false;
+          var p = partOf(newSel.value);
+          if (p && price.dataset.manual !== "1" && (price.value === "" || parseFloat(price.value) === 0 || price.dataset.auto === "1")) { price.value = p.price; price.dataset.auto = "1"; }
+        }
+        row._warranty = applyWarranty;
+        price.addEventListener("input", function () { price.dataset.manual = "1"; price.dataset.auto = ""; });
+        more.appendChild(priceBox); more.appendChild(free); more.appendChild(list); if (overrideBox) more.appendChild(overrideBox); more.appendChild(condBox); more.appendChild(chargeInput); more.appendChild(warrNote);
         cells.forEach(function (c) { row.appendChild(c); }); row.appendChild(removeCell); row.appendChild(more);
         [oldSel, newSel, cond].forEach(function (f) { f.addEventListener("change", updateItems); });
         [oldQty, newQty, price].forEach(function (f) { f.addEventListener("input", updateItems); });
         itemsBox.appendChild(row);
         if (preset) {
+          if (overrideCheck && String(preset.charge) === "1") { overrideCheck.checked = true; chargeInput.value = "1"; }
           oldSel.value = preset.old || preset.replaces_item_id || ""; oldQty.value = preset.oldQty || preset.replaces_quantity || "";
           newSel.value = preset.id || preset.catalog_item_id || ""; newQty.value = preset.qty || preset.quantity || "";
           price.value = preset.price !== undefined && preset.price !== "" ? preset.price : "0";
           if (preset.condition) cond.value = preset.condition;
         } else { price.value = "0"; oldQty.value = "1"; newQty.value = "1"; }
+        applyWarranty();
       }
       function addRow(preset) {
         if (isReplace) { addReplaceRow(preset); return; }
@@ -651,7 +679,7 @@
           if (!isExtra && (preset.condition)) row.querySelector(".r-cond").value = preset.condition;
         }
       }
-      function setRows(list) { itemsBox.innerHTML = ""; (list && list.length ? list : [null]).forEach(function (r) { addRow(r && { id: r.id || r.catalog_item_id, qty: r.qty || r.quantity, price: r.price, condition: r.condition, old: r.old || r.replaces_item_id, oldQty: r.oldQty || r.replaces_quantity }); }); updateItems(); }
+      function setRows(list) { itemsBox.innerHTML = ""; (list && list.length ? list : [null]).forEach(function (r) { addRow(r && { id: r.id || r.catalog_item_id, qty: r.qty || r.quantity, price: r.price, condition: r.condition, old: r.old || r.replaces_item_id, oldQty: r.oldQty || r.replaces_quantity, charge: r.charge }); }); updateItems(); }
       if (itemsBox) {
         el("ik-add-item").addEventListener("click", function () { addRow(); updateItems(); });
         setRows(SUBMITTED);

@@ -130,7 +130,7 @@ class RequestIntake
       price = row[:price].to_s.strip.present? ? row[:price].to_s.to_d : nil     # empty: the price the client paid
       old_item = CatalogItem.find_by(id: row[:replaces_item_id])                  # replacements: the old item and how many of it
       old_qty = row[:replaces_quantity].to_s.to_d
-      [item, qty, price, row[:condition].to_s.presence_in(SiteItemChange::CONDITIONS.keys) || (old_item ? "damaged" : "good"), old_item, (old_qty.positive? ? old_qty : nil)]
+      [item, qty, price, row[:condition].to_s.presence_in(SiteItemChange::CONDITIONS.keys) || (old_item ? "damaged" : "good"), old_item, (old_qty.positive? ? old_qty : nil), row[:charge].to_s == "1"]
     end
   end
 
@@ -146,7 +146,6 @@ class RequestIntake
     errors << "Choose who does this task." unless assignee
     errors << "Choose the old item and the new item in every row, and how many of the old one." if type == "item_replace" && rows.any? { |_, _, _, _, old_item, old_qty| old_item.nil? || old_qty.nil? }
     errors << "This client has no bill amount yet, so extra items cannot be added to it. Add them to the quotation instead." if type == "extra_items" && request && !request.payment&.amount_due
-    errors << "This client has no bill amount yet, so a paid replacement cannot be added to it. Make it free (price 0), or add it to the quotation." if type == "item_replace" && request && !request.payment&.amount_due && rows.any? { |_, _, price, _| price.to_d.positive? }
     if request && %w[item_return item_replace].include?(type)    # only what is installed at this client can be taken back or replaced
       info = InstalledItems.for_request(request)
       if info[:known]
@@ -161,13 +160,32 @@ class RequestIntake
     end
     return Result.new(errors: errors) if errors.any?
 
+    if type == "item_replace"      # inside the warranty of the old item the replacement is free; outside it the client pays
+      rows = rows.map do |item, qty, price, condition, old_item, old_qty, charge|
+        covered = ItemWarranty.active?(old_item, info && info[:since][old_item.id])
+        override = admin? && charge
+        final = if covered && !override then 0.to_d
+                elsif price.nil? || (price.zero? && !admin?) then item.unit_price
+                else price
+                end
+        [item, qty, final, condition, old_item, old_qty, covered && override]
+      end
+      if rows.any? { |_, _, price, _| price.to_d.positive? } && !request.payment&.amount_due
+        return Result.new(errors: ["This client has no bill amount yet, so a replacement that has to be paid cannot be added to it. Add it to the quotation instead."])
+      end
+    end
+
     order = WorkOrder.create_for!(
       kind: type, request: request, assignee: assignee, note: params[:note],
       creator: { name: name, kind: (admin? ? "admin" : "staff"), id: @creator.id },
       give_back: params[:give_back] != "0", refund_mode: params[:mode].to_s.presence_in(PaymentReturn::MODES.keys) || "bank_transfer",
-      rows: rows.map { |item, qty, price, condition, old_item, old_qty| [item, qty, (type == "extra_items" ? (price || item.unit_price) : (type == "item_replace" ? (price || 0) : price)), (type == "extra_items" ? nil : condition), old_item, old_qty] }
+      rows: rows.map { |item, qty, price, condition, old_item, old_qty, charge| [item, qty, (type == "extra_items" ? (price || item.unit_price) : price), (type == "extra_items" ? nil : condition), old_item, old_qty, charge] }
     )
     message = "Task ##{order.id} created and given to #{assignee.name} (#{assignee.department_label}). #{order.needed_text}"
+    if type == "item_replace"
+      free = order.items.count { |i| i.unit_price.to_d.zero? }
+      message += " #{free == order.items.size ? 'Free of charge: the old item is inside its warranty.' : (free.zero? ? 'The client pays: the old item is out of warranty.' : "#{free} of #{order.items.size} are free (in warranty), the rest are charged.")}"
+    end
     message += " ⚠ Stock is short for #{order.short_items.map { |i| i.catalog_item.name }.to_sentence}: order the parts before the items are collected." if order.short_items.any?
     Result.new(errors: [], service_request: request, work_order: order, message: message)
   rescue ActiveRecord::RecordInvalid => e

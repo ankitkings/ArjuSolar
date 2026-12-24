@@ -23,7 +23,7 @@ class WorkOrder < ApplicationRecord
     transaction do
       order = new(kind: kind, service_request: request, assignee: assignee, creator_name: creator[:name], creator_kind: creator[:kind], creator_id: creator[:id],
                   note: note.to_s.strip.first(300).presence, give_back: give_back, refund_mode: refund_mode)
-      rows.each { |item, qty, price, condition, old_item, old_qty| order.items.build(catalog_item: item, quantity: qty, unit_price: price, condition: condition, replaces_item: old_item, replaces_quantity: old_qty) }
+      rows.each { |item, qty, price, condition, old_item, old_qty, charge| order.items.build(catalog_item: item, quantity: qty, unit_price: price, condition: condition, replaces_item: old_item, replaces_quantity: old_qty, charge_anyway: !!charge) }
       order.save!
       order.log!("Task created by #{creator[:name]} and assigned to #{assignee.name}. #{order.needed_text}", creator[:name])
       order
@@ -77,8 +77,9 @@ class WorkOrder < ApplicationRecord
       raise ArgumentError, "Nothing is left to settle: every quantity is empty." if list.empty?
 
       if replace?
+        since = InstalledItems.for_request(service_request)[:since]
         changes = SiteItemChange.replace_items!(request: service_request, by: by, note: note,
-                                                rows: list.map { |i, qty, price, condition, old_qty| [i.replaces_item, (old_qty.presence || i.replaces_quantity || 1).to_d, condition || "damaged", i.catalog_item, qty.to_d, price || 0] })
+                                                rows: list.map { |i, qty, _price, condition, old_qty| [i.replaces_item, (old_qty.presence || i.replaces_quantity || 1).to_d, condition || "damaged", i.catalog_item, qty.to_d, replacement_price(i, since)] })
         charged = changes.select { |c| c.kind == "added" }.sum(&:total)
         summary = "#{items.map(&:to_s).to_sentence} replaced. #{charged.positive? ? "#{Rupees.display(charged)} went on the client's bill." : 'No charge (free replacement).'}"
       elsif extra?
@@ -96,6 +97,14 @@ class WorkOrder < ApplicationRecord
       update!(status: "done", done_at: Time.current, done_by: by, result: summary.first(255))
       log!("#{LAST_STEP[kind]} (#{by}). #{summary}", by)
     end
+  end
+
+  # Inside the warranty of the old item the replacement is free (unless the admin chose to charge); otherwise the price set when the task was made
+  def replacement_price(order_item, since_map)
+    old = order_item.replaces_item
+    covered = old && ItemWarranty.active?(old, since_map[old.id])
+    return 0.to_d if covered && !order_item.charge_anyway
+    (order_item.unit_price || order_item.catalog_item.unit_price).to_d
   end
 
   def reassign!(member, by:)

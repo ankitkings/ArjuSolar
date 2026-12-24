@@ -1,0 +1,40 @@
+<h1>🛡️ Warranty of the items</h1>
+<p class="muted">Every part can have its own warranty. It starts on the day the part was fitted at the client's site: the installation day for the parts of the quotation, the day of fitting for a part added or replaced later.
+  <b>While an installed part is inside its warranty it is replaced free of charge.</b></p>
+<div class="panel">
+  <ul style="margin:0">
+    <li><b>Empty</b> = the part has the warranty of the whole system, now <b><%= @default %> months</b> (change it under <%= link_to "Clients", admin_customers_path %>).</li>
+    <li><b>0</b> = no warranty on this part (for example cables, labour).</li>
+    <li>A number = that many months (12 months = 1 year, 120 = 10 years).</li>
+  </ul>
+</div>
+<%= form_with url: admin_warranty_path, method: :patch do %>
+  <% CatalogItem::CATEGORIES.each do |category, label| %>
+    <% list = @items[category] || [] %>
+    <% next if list.empty? %>
+    <h2 style="display:flex;flex-wrap:wrap;gap:12px;align-items:center"><%= label %>
+      <span style="font-size:.8rem;font-weight:600">set all to
+        <input type="number" min="0" max="600" class="fill-months" data-cat="<%= category %>" style="width:80px" placeholder="months">
+        <button type="button" class="btn hold fill-btn" data-cat="<%= category %>">Fill</button></span></h2>
+    <div class="table-wrap"><table data-no-paginate>
+      <tr><th>Part</th><th class="right">Price</th><th style="width:170px">Warranty (months)</th><th>That is</th></tr>
+      <% list.each do |item| %>
+        <tr>
+          <td><b><%= item.name %></b></td><td class="right"><%= inr(item.unit_price) %></td>
+          <td><%= number_field_tag "months[#{item.id}]", item.warranty_months, min: 0, max: 600, step: 1, placeholder: "system (#{@default})", class: "months-box", data: { cat: category }, style: "width:150px" %></td>
+          <td class="muted small"><% m = ItemWarranty.months(item) %><%= m.zero? ? "no warranty" : (m % 12 == 0 ? "#{m / 12} #{'year'.pluralize(m / 12)}" : "#{m} months") %><%= " (system)" if item.warranty_months.nil? %></td>
+        </tr>
+      <% end %>
+    </table></div>
+  <% end %>
+  <p><%= submit_tag "Save the warranties", class: "btn go" %></p>
+<% end %>
+<script>
+  document.querySelectorAll(".fill-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var cat = b.dataset.cat, value = document.querySelector('.fill-months[data-cat="' + cat + '"]').value;
+      if (value === "") return;
+      document.querySelectorAll('.months-box[data-cat="' + cat + '"]').forEach(function (i) { i.value = value; });
+    });
+  });
+</script>

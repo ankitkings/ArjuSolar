@@ -26,6 +26,13 @@
   <% if @requests.empty? %><tr><td colspan="6" class="muted">No request is linked to this client yet.</td></tr><% end %>
 </table></div>
 
+<h2>🛡️ Warranty of the installed items</h2>
+<% @requests.select(&:installation).each do |r| %>
+  <p style="margin:14px 0 4px"><b>Request #<%= r.id %></b> <span class="muted">· installed <%= l r.installation.installed_on, format: "%d %b %Y" %></span></p>
+  <%= render "shared/item_warranty_panel", request: r %>
+<% end %>
+<% if @requests.none?(&:installation) %><p class="muted">Nothing is installed yet.</p><% end %>
+
 <h2>Items added or taken back</h2>
 <div class="table-wrap"><table>
   <tr><th>Date</th><th>Request</th><th>What</th><th>Item</th><th class="right">On the bill</th><th>Note</th></tr>
